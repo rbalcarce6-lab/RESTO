@@ -1,0 +1,9 @@
+project_id = "restaurante-qr"
+
+# El navegador llama a esta función con la anon key (JWT válido).
+[functions.mp-create-checkout]
+verify_jwt = true
+
+# Mercado Pago llama esta función sin JWT; se valida con x-signature.
+[functions.mp-webhook]
+verify_jwt = false
