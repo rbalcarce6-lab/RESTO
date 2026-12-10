@@ -12,7 +12,6 @@ const ERR={
  no_autorizado:'No tenés permiso para hacer esa acción.',
  local_inexistente:'El local no existe.'
 };
-const TA={background:'var(--cd)',border:'1px solid var(--bd)',borderRadius:10,padding:8,font:'inherit',color:'inherit',width:'100%'};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const loadImg=file=>new Promise((res,rej)=>{
  const url=URL.createObjectURL(file),img=new Image();
@@ -42,7 +41,7 @@ export default function Owner({local,me}){
   if(b.error)fail(b.error);else{setItems(b.data);setRev(r=>r+1)}
   if(c.error)fail(c.error);else setStaff(c.data);
   setNt(d.data?.[0]?.number||0);
-  const e=await sb.from('locals').select('name,brand_color,logo_path,time_zone,online_payments').eq('id',local).single();
+  const e=await sb.from('locals').select('*').eq('id',local).single();
   if(!e.error)setBrand(e.data)},[local]);
  useEffect(()=>{load()},[load]);
 
@@ -87,7 +86,7 @@ export default function Owner({local,me}){
   const {error}=await sb.from('tables').insert({local_id:local,number:nt+1});
   if(error)fail(error);else load()};
  const addStaff=async()=>{
-  if(!st.e.trim())return setErr('Escribí el email de la persona.');
+  if(!st.e.trim())return setErr('Escribe el email de la persona.');
   const {error}=await sb.rpc('add_staff',{p_local:local,p_email:st.e.trim().toLowerCase(),p_role:st.r});
   if(error)return fail(error);setSt({...st,e:''});setErr('');load()};
  const rmStaff=async u=>{
@@ -95,67 +94,118 @@ export default function Owner({local,me}){
   const {error}=await sb.rpc('remove_staff',{p_local:local,p_user:u});
   if(error)fail(error);else load()};
 
- return <>
+ return <div className="owner">
   {err&&<p className="err">{err}</p>}
-  <div className="row"><h2 style={{margin:0}}>Ventas de hoy</h2><button onClick={load}>Actualizar</button></div>
-  {sales&&<div className="cols" style={{marginTop:8}}>
-   <div className="card"><span className="mu">Pedidos</span><h1>{sales.orders}</h1></div>
-   <div className="card"><span className="mu">Cobrado</span><h1>{money(sales.paid_cents)}</h1></div>
-   <div className="card"><span className="mu">Más vendidos</span>{sales.top?.length?sales.top.map(t=><div key={t.name}>{t.qty}× {t.name}</div>):<div>—</div>}</div></div>}
+  <div className="page-head">
+   <div>
+    <span className="overline">Administración</span>
+    <h1>Panel del dueño</h1>
+    <p>Ventas, menú y operación de {brand?.name||'tu local'}.</p>
+   </div>
+   <div className="page-tools"><button onClick={load}>Actualizar</button></div>
+  </div>
 
-  {brand&&<><h2>Marca del local</h2>
-  <div className="card" style={{display:'grid',gap:8}}>
-   <input defaultValue={brand.name} placeholder="Nombre del local" onBlur={e=>{const n=e.target.value.trim();if(n&&n!==brand.name)saveBrand({name:n})}}/>
-   <div className="row" style={{justifyContent:'flex-start',gap:8,flexWrap:'wrap'}}>
-    {COLORS.map(c=><button key={c} aria-label={c} onClick={()=>saveBrand({brand_color:c})} style={{width:36,height:36,borderRadius:'50%',background:c,padding:0,border:brand.brand_color===c?'3px solid var(--tx)':'1px solid var(--bd)'}}/>)}</div>
-   <input defaultValue={brand.time_zone} placeholder="Zona horaria (ej: America/Argentina/Buenos_Aires)"
-    onBlur={e=>{const t=e.target.value.trim();if(!t||t===brand.time_zone)return;
-     if(!validTz(t)){e.target.value=brand.time_zone||'';return setErr('Zona horaria inválida. Ejemplo: America/Argentina/Buenos_Aires')}
-     saveBrand({time_zone:t})}}/>
-   <div className="row" style={{justifyContent:'flex-start',gap:10}}>
-    {brand.logo_path?<img src={photo(brand.logo_path)} alt="" style={{width:64,height:64,objectFit:'cover',borderRadius:12}}/>:<span className="chip">Sin logo</span>}
-    <label className="chip" style={{cursor:'pointer'}}>{brand.logo_path?'Cambiar logo':'Subir logo'}<input type="file" accept="image/*" style={{display:'none'}} onChange={e=>{setLogo(e.target.files[0]);e.target.value=''}}/></label></div></div>
-  <h2>Cobros</h2>
-  <div className="card" style={{display:'grid',gap:6}}>
-   <label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" style={{width:'auto'}} checked={!!brand.online_payments} onChange={e=>saveBrand({online_payments:e.target.checked})}/> Aceptar pagos online con Mercado Pago</label>
-   <p className="mu" style={{margin:0}}>El cliente paga desde el celular y la mesa se acredita automáticamente. Requiere configurar las funciones de pago y las credenciales de Mercado Pago.</p>
-  </div></>}
+  {sales&&<div className="stats">
+   <div className="stat-card"><span className="stat-label">Pedidos</span><strong className="stat-value">{sales.orders}</strong></div>
+   <div className="stat-card"><span className="stat-label">Cobrado</span><strong className="stat-value">{money(sales.paid_cents)}</strong></div>
+   <div className="stat-card"><span className="stat-label">Más vendidos</span>
+    {sales.top?.length?<div className="top-list">{sales.top.map(t=><div key={t.name}><b>{t.qty}×</b> {t.name}</div>)}</div>:<span className="mu">Sin ventas todavía</span>}
+   </div>
+  </div>}
+
+  {brand&&<>
+   <h2>Marca del local</h2>
+   <div className="card brand-card">
+    <label className="field"><span>Nombre</span>
+     <input defaultValue={brand.name} placeholder="Nombre del local" onBlur={e=>{const n=e.target.value.trim();if(n&&n!==brand.name)saveBrand({name:n})}}/>
+    </label>
+    <div>
+     <span className="field-label">Color de marca</span>
+     <div className="color-row">
+      {COLORS.map(c=><button key={c} type="button" aria-label={c} className={`color-dot ${brand.brand_color===c?'on':''}`} onClick={()=>saveBrand({brand_color:c})} style={{background:c}}/>)}
+     </div>
+    </div>
+    <label className="field"><span>Zona horaria</span>
+     <input defaultValue={brand.time_zone} placeholder="Zona horaria (ej: America/Argentina/Buenos_Aires)"
+      onBlur={e=>{const t=e.target.value.trim();if(!t||t===brand.time_zone)return;
+       if(!validTz(t)){e.target.value=brand.time_zone||'';return setErr('Zona horaria inválida. Ejemplo: America/Argentina/Buenos_Aires')}
+       saveBrand({time_zone:t})}}/>
+    </label>
+    <div className="logo-row">
+     {brand.logo_path?<img className="logo-preview" src={photo(brand.logo_path)} alt=""/>:<span className="thumb-empty">Sin logo</span>}
+     <label className="chip file-chip">{brand.logo_path?'Cambiar logo':'Subir logo'}<input type="file" accept="image/*" style={{display:'none'}} onChange={e=>{setLogo(e.target.files[0]);e.target.value=''}}/></label>
+    </div>
+   </div>
+
+   <h2>Cobros</h2>
+   <div className="card pay-card">
+    <label className="switch">
+     <input type="checkbox" checked={!!brand.online_payments} onChange={e=>saveBrand({online_payments:e.target.checked})}/>
+     <span className="switch-track"><span className="switch-thumb"/></span>
+     <span><b>Aceptar pagos online</b><small>Mercado Pago Checkout Pro</small></span>
+    </label>
+    <p className="mu" style={{margin:'10px 0 0'}}>El cliente paga desde el celular y la mesa se acredita automáticamente. Requiere configurar las funciones de pago y las credenciales de Mercado Pago.</p>
+   </div>
+  </>}
 
   <h2>Menú</h2>
-  <div className="card" style={{display:'grid',gap:6}}>
-   <input placeholder="Nombre del plato" value={nw.n} onChange={e=>setNw({...nw,n:e.target.value})}/>
-   <input placeholder="Precio en pesos (ej: 14500)" inputMode="decimal" value={nw.p} onChange={e=>setNw({...nw,p:e.target.value})}/>
-   <button className="pri" onClick={add}>Agregar plato</button></div>
+  <div className="card">
+   <div className="add-dish-grid">
+    <input placeholder="Nombre del plato" value={nw.n} onChange={e=>setNw({...nw,n:e.target.value})}/>
+    <input placeholder="Precio (ej: 14500)" inputMode="decimal" value={nw.p} onChange={e=>setNw({...nw,p:e.target.value})}/>
+    <button className="pri" onClick={add}>Agregar plato</button>
+   </div>
+  </div>
   <datalist id="cats">{[...new Set(items.map(x=>x.category).filter(Boolean))].map(c=><option key={c} value={c}/>)}</datalist>
-  {items.map(i=><div className="card" key={i.id+':'+rev} style={{display:'grid',gap:6}}>
-   <div className="row" style={{justifyContent:'flex-start',gap:10}}>
-    {i.image_path?<img src={photo(i.image_path)} alt="" style={{width:64,height:64,objectFit:'cover',borderRadius:10}}/>:<span className="chip">Sin foto</span>}
-    <label className="chip" style={{cursor:'pointer'}}>{i.image_path?'Cambiar foto':'Subir foto'}<input type="file" accept="image/*" style={{display:'none'}} onChange={e=>{setPhoto(i,e.target.files[0]);e.target.value=''}}/></label>
-    {i.image_path&&<button onClick={()=>rmPhoto(i)}>Quitar</button>}</div>
-   <input defaultValue={i.name} onBlur={e=>upd(i.id,{name:e.target.value.trim()||i.name})}/>
-   <input defaultValue={i.description} placeholder="Descripción corta" onBlur={e=>upd(i.id,{description:e.target.value.trim()})}/>
-   <input defaultValue={i.category} list="cats" placeholder="Categoría (ej: Hamburguesas, Bebidas)" onBlur={e=>upd(i.id,{category:e.target.value.trim()})}/>
-   <textarea style={TA} rows={3} defaultValue={i.details} placeholder="Qué contiene: ingredientes, acompañamientos, peso…" onBlur={e=>upd(i.id,{details:e.target.value.trim()})}/>
-   <textarea style={TA} rows={2} defaultValue={i.allergens} placeholder="Alérgenos: gluten, lácteos, frutos secos…" onBlur={e=>upd(i.id,{allergens:e.target.value.trim()})}/>
-   <div className="row">
-    <label>Precio $ <input style={{width:110}} inputMode="decimal" defaultValue={i.price_cents/100}
-     onBlur={e=>{const c=Math.round(num(e.target.value)*100);if(c>=0)upd(i.id,{price_cents:c})}}/></label>
-    <label>Stock <input style={{width:80}} inputMode="numeric" placeholder="sin control" defaultValue={i.stock??''}
-     onBlur={e=>{const v=e.target.value.trim();upd(i.id,{stock:v===''?null:Math.max(0,parseInt(v)||0)})}}/></label></div>
-   <div className="row"><label><input type="checkbox" style={{width:'auto'}} checked={i.available} onChange={e=>upd(i.id,{available:e.target.checked})}/> Disponible</label>
-    <button onClick={()=>del(i)}>Eliminar</button></div></div>)}
+  <div className="menu-grid">
+   {items.map(i=><div className="card menu-card" key={i.id+':'+rev}>
+    <div className="menu-photo-row">
+     {i.image_path?<img className="thumb" src={photo(i.image_path)} alt=""/>:<span className="thumb-empty">Sin foto</span>}
+     <div className="menu-photo-actions">
+      <label className="chip file-chip">{i.image_path?'Cambiar foto':'Subir foto'}<input type="file" accept="image/*" style={{display:'none'}} onChange={e=>{setPhoto(i,e.target.files[0]);e.target.value=''}}/></label>
+      {i.image_path&&<button className="ghost" onClick={()=>rmPhoto(i)}>Quitar</button>}
+     </div>
+    </div>
+    <input defaultValue={i.name} onBlur={e=>upd(i.id,{name:e.target.value.trim()||i.name})}/>
+    <input defaultValue={i.description} placeholder="Descripción corta" onBlur={e=>upd(i.id,{description:e.target.value.trim()})}/>
+    <input defaultValue={i.category} list="cats" placeholder="Categoría (ej: Hamburguesas, Bebidas)" onBlur={e=>upd(i.id,{category:e.target.value.trim()})}/>
+    <textarea rows={3} defaultValue={i.details} placeholder="Qué contiene: ingredientes, acompañamientos, peso…" onBlur={e=>upd(i.id,{details:e.target.value.trim()})}/>
+    <textarea rows={2} defaultValue={i.allergens} placeholder="Alérgenos: gluten, lácteos, frutos secos…" onBlur={e=>upd(i.id,{allergens:e.target.value.trim()})}/>
+    <div className="price-stock">
+     <label className="field"><span>Precio $</span>
+      <input inputMode="decimal" defaultValue={i.price_cents/100} onBlur={e=>{const c=Math.round(num(e.target.value)*100);if(c>=0)upd(i.id,{price_cents:c})}}/>
+     </label>
+     <label className="field"><span>Stock</span>
+      <input inputMode="numeric" placeholder="sin control" defaultValue={i.stock??''} onBlur={e=>{const v=e.target.value.trim();upd(i.id,{stock:v===''?null:Math.max(0,parseInt(v)||0)})}}/>
+     </label>
+    </div>
+    <div className="menu-footer">
+     <label className="check"><input type="checkbox" checked={i.available} onChange={e=>upd(i.id,{available:e.target.checked})}/> Disponible</label>
+     <button className="ghost danger-text" onClick={()=>del(i)}>Eliminar</button>
+    </div>
+   </div>)}
+  </div>
 
   <h2>Mesas</h2>
-  <div className="card row"><span>{nt} mesas</span><button onClick={addTable}>+ Agregar mesa {nt+1}</button></div>
+  <div className="card table-manage">
+   <div><b>{nt} mesas</b><p className="mu" style={{margin:'2px 0 0'}}>Cada mesa tiene su QR para imprimir.</p></div>
+   <button onClick={addTable}>+ Agregar mesa {nt+1}</button>
+  </div>
 
   <h2>Personal</h2>
   <p className="mu">La persona primero debe crear su cuenta en /staff (botón "Crear cuenta"). Después la agregas aquí con su email.</p>
-  {staff.map(s=><div className="card row" key={s.user_id}><span>{s.email} · <b>{ROLES[s.role]}</b></span>
-   {s.user_id!==me&&<button onClick={()=>rmStaff(s.user_id)}>Quitar</button>}</div>)}
-  <div className="card" style={{display:'grid',gap:6}}>
+  <div className="staff-list">
+   {staff.map(s=><div className="staff-row" key={s.user_id}>
+    <div><b>{s.email}</b> <span className="chip">{ROLES[s.role]}</span></div>
+    {s.user_id!==me&&<button className="ghost danger-text" onClick={()=>rmStaff(s.user_id)}>Quitar</button>}
+   </div>)}
+  </div>
+  <div className="card add-staff">
    <input placeholder="Email de la persona" value={st.e} onChange={e=>setSt({...st,e:e.target.value})}/>
-   <select value={st.r} onChange={e=>setSt({...st,r:e.target.value})} style={{padding:8,borderRadius:10}}>
-    {Object.entries(ROLES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-   <button className="pri" onClick={addStaff}>Agregar al personal</button></div>
- </>;
+   <select value={st.r} onChange={e=>setSt({...st,r:e.target.value})}>
+    {Object.entries(ROLES).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+   </select>
+   <button className="pri" onClick={addStaff}>Agregar al personal</button>
+  </div>
+ </div>;
 }

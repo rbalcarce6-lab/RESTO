@@ -37,27 +37,46 @@ export default function Kitchen({local,localName}){
  const go=async(id,st)=>{
   const {error}=await sb.rpc('set_order_status',{p_order:id,p_status:st});
   setErr(error?msg(error):'');load()};
- return <>
+
+ return <div className="kitchen">
+  <div className="kitchen-head">
+   <div>
+    <span className="overline">Pantalla de cocina</span>
+    <h1>{localName||'Cocina'}</h1>
+   </div>
+   <div className="kitchen-tools">
+    <span className={`live ${live?'':'off'}`}><i/>{live?'En vivo':'Cada 20 s'}</span>
+    <button onClick={()=>{unlock();beep()}}>🔔 Activar sonido</button>
+    <label className="check">
+     <input type="checkbox" checked={autoPrint} onChange={e=>setAutoPrint(e.target.checked)}/> Imprimir comandas nuevas
+    </label>
+    <button onClick={()=>printKitchenTicket({order:{id:'demo',created_at:new Date().toISOString(),tables:{number:1},order_items:[{name:'Prueba de impresión',qty:1}],note:'Si ves este ticket, la impresora funciona.'},localName})}>Probar impresora</button>
+   </div>
+  </div>
   {!live&&<div className="warn">Sin conexión en tiempo real: la pantalla se actualiza cada 20 s.</div>}
   {err&&<p className="err">{err}</p>}
-  <div className="row" style={{flexWrap:'wrap',justifyContent:'flex-start',gap:8}}>
-   <button onClick={()=>{unlock();beep()}}>🔔 Activar sonido</button>
-   <label className="chip" style={{display:'inline-flex',alignItems:'center',gap:6,cursor:'pointer'}}>
-    <input type="checkbox" style={{width:'auto'}} checked={autoPrint} onChange={e=>setAutoPrint(e.target.checked)}/> Imprimir comandas nuevas
-   </label>
-   <button onClick={()=>printKitchenTicket({order:{id:'demo',created_at:new Date().toISOString(),tables:{number:1},order_items:[{name:'Prueba de impresión',qty:1}],note:'Si ves este ticket, la impresora funciona.'},localName})}>Probar impresora</button>
+  <div className="board">
+   {COLS.map(([k,t])=>{
+    const l=rows.filter(o=>o.status===k);
+    return <section className={`kcolumn ${k}`} key={k}>
+     <h2>{t} <span className="chip">{l.length}</span></h2>
+     {l.map(o=>{
+      const mn=Math.max(0,Math.floor((Date.now()-new Date(o.created_at))/6e4));
+      return <div className={'order-card '+(mn>15?'late':'')} key={o.id}>
+       <div className="order-top">
+        <div><span className="order-label">Mesa</span><strong className="order-table">{o.tables?.number}</strong></div>
+        <span className={'chip '+(mn>15?'chip-late':'')}>{mn} min</span>
+       </div>
+       <div className="order-items">{(o.order_items||[]).map((x,i)=><div className="oi" key={i}><span className="qn">{x.qty}×</span><span>{x.name}</span></div>)}</div>
+       {o.note&&<div className="order-note">Nota: {o.note}</div>}
+       <div className="order-actions">
+        <button className="pri" onClick={()=>go(o.id,NEXT[k][0])}>{NEXT[k][1]}</button>
+        <button className="ghost" onClick={()=>printKitchenTicket({order:o,localName})}>Imprimir</button>
+        <button className="danger" onClick={()=>confirm('¿Anular este pedido?')&&go(o.id,'cancelled')}>Anular</button>
+       </div>
+      </div>})}
+     {!l.length&&<div className="kempty">Sin pedidos</div>}
+    </section>})}
   </div>
-  <div className="cols" style={{marginTop:12}}>{COLS.map(([k,t])=>{const l=rows.filter(o=>o.status===k);
-   return <div key={k}><h2>{t} <span className="chip">{l.length}</span></h2>
-    {l.map(o=>{const mn=Math.floor((Date.now()-new Date(o.created_at))/6e4);
-     return <div className={'card '+(mn>15?'late':'')} key={o.id}>
-      <div className="row"><b>Mesa {o.tables?.number}</b><span className="chip">{mn} min</span></div>
-      <div>{(o.order_items||[]).map((x,i)=><div key={i}>{x.qty}× {x.name}</div>)}</div>
-      {o.note&&<div className="mu">Nota: {o.note}</div>}
-      <div className="row" style={{marginTop:8,flexWrap:'wrap',gap:6}}>
-       <button className="pri" onClick={()=>go(o.id,NEXT[k][0])}>{NEXT[k][1]}</button>
-       <button onClick={()=>printKitchenTicket({order:o,localName})}>Imprimir</button>
-       <button onClick={()=>confirm('¿Anular este pedido?')&&go(o.id,'cancelled')}>Anular</button></div>
-     </div>})||null}
-    {!l.length&&<div className="mu">—</div>}</div>})}</div></>;
+ </div>;
 }

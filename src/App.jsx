@@ -1,11 +1,12 @@
 import {Routes,Route,Link,useParams} from 'react-router-dom';
 import Customer from './Customer.jsx';
 import Staff from './Staff.jsx';
-const Home=()=><div className="pad">
- <h1>Pedidos QR</h1>
+const Home=()=><div className="home"><div className="home-card">
+ <span className="overline">Pedidos QR</span>
+ <h1>Tu mesa, tu pedido.</h1>
  <p className="mu">Escaneá el QR de tu mesa para ver el menú y pedir.</p>
- <p><Link to="/staff">Soy del personal del restaurante</Link></p>
-</div>;
+ <Link className="home-cta" to="/staff">Soy del personal del restaurante</Link>
+</div></div>;
 const CustomerRoute=()=>{
  const {slug,table}=useParams();
  return <Customer key={`${slug}:${table}`}/>;

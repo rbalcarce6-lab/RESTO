@@ -62,7 +62,13 @@ const CSS=`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garam
 .c .cta{width:100%;min-height:52px;border:0;border-radius:6px;background:var(--ac);color:var(--on);font-size:16px;font-weight:500;letter-spacing:.01em}.c .cta:disabled{opacity:.6}
 .c .sec{width:100%;min-height:48px;border-radius:6px;border:1px solid #d9d6cf;background:#fff;font-size:15px;font-weight:500;margin-top:10px}
 .c .pays{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.c .pays button{min-height:48px;border-radius:6px;border:1px solid #d9d6cf;background:#fff;font-size:15px;font-weight:500}.c .pays button:disabled{opacity:.6}
-.c .od{padding:10px 0;border-bottom:1px solid #e6e4df}.c .err{color:#9b1c1c;margin:10px 0 0}`;
+.c .od{padding:10px 0;border-bottom:1px solid #e6e4df}.c .err{color:#9b1c1c;margin:10px 0 0}
+@media(min-width:640px){
+ .c{min-height:calc(100vh - 48px);margin:24px auto;border-radius:20px;box-shadow:0 25px 80px -40px rgba(28,27,25,.5);overflow:hidden}
+ .c .bb{left:50%;right:auto;transform:translateX(-50%);width:min(560px,100%);border-radius:0 0 20px 20px}
+ .c .ov{align-items:center;padding:24px}
+ .c .sh{border-radius:20px;max-height:82vh}
+}`;
 
 export default function Customer(){
  const {slug,table}=useParams(),K=`m:${slug}:${table}`;
