@@ -11,6 +11,7 @@ const msg=e=>ERR[e.message]||e.message;
 
 export default function Kitchen({local,localName}){
  const [rows,setRows]=useState([]),[live,setLive]=useState(false),[err,setErr]=useState(''),[,tick]=useState(0),seen=useRef(null);
+ const [printed,setPrinted]=useState({});
  const [autoPrint,setAutoPrint]=useState(()=>{try{return localStorage.getItem('k:auto')==='1'}catch{return false}});
  const autoRef=useRef(autoPrint);
  useEffect(()=>{autoRef.current=autoPrint;try{localStorage.setItem('k:auto',autoPrint?'1':'0')}catch{}},[autoPrint]);
@@ -38,6 +39,10 @@ export default function Kitchen({local,localName}){
  const go=async(id,st)=>{
   const {error}=await sb.rpc('set_order_status',{p_order:id,p_status:st});
   setErr(error?msg(error):'');load()};
+ const print=o=>{
+  printKitchenTicket({order:o,localName});
+  setPrinted(p=>({...p,[o.id]:true}));
+  setTimeout(()=>setPrinted(p=>({...p,[o.id]:false})),1600)};
 
  return <div className="kitchen">
   <div className="kitchen-head">
@@ -48,9 +53,9 @@ export default function Kitchen({local,localName}){
    <div className="kitchen-tools">
     <span className={`live ${live?'':'off'}`}><i/>{live?'En vivo':'Cada 20 s'}</span>
     <button onClick={()=>{unlock();beep()}}>🔔 Activar sonido</button>
-    <label className="check">
-     <input type="checkbox" checked={autoPrint} onChange={e=>setAutoPrint(e.target.checked)}/> Imprimir comandas nuevas
-    </label>
+    <button type="button" className={`print-toggle ${autoPrint?'on':''}`} aria-pressed={autoPrint} onClick={()=>setAutoPrint(v=>!v)}>
+     <i aria-hidden="true"/>{autoPrint?'Imprimir comandas nuevas ✓':'Imprimir comandas nuevas'}
+    </button>
     <button onClick={()=>printKitchenTicket({order:{id:'demo',created_at:new Date().toISOString(),tables:{number:1},order_items:[{name:'Prueba de impresión',qty:1}],note:'Si ves este ticket, la impresora funciona.'},localName})}>Probar impresora</button>
    </div>
   </div>
@@ -72,7 +77,7 @@ export default function Kitchen({local,localName}){
        {o.note&&<div className="order-note">Nota: {o.note}</div>}
        <div className="order-actions">
         <button className="pri" onClick={()=>go(o.id,NEXT[k][0])}>{NEXT[k][1]}</button>
-        <button className="ghost" onClick={()=>printKitchenTicket({order:o,localName})}>Imprimir</button>
+        <button className={printed[o.id]?'ok':''} onClick={()=>print(o)}>{printed[o.id]?'Impreso ✓':'Imprimir'}</button>
         <button className="danger" onClick={()=>confirm('¿Anular este pedido?')&&go(o.id,'cancelled')}>Anular</button>
        </div>
       </div>})}
