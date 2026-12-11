@@ -15,17 +15,18 @@ export default function Kitchen({local,localName}){
  const autoRef=useRef(autoPrint);
  useEffect(()=>{autoRef.current=autoPrint;try{localStorage.setItem('k:auto',autoPrint?'1':'0')}catch{}},[autoPrint]);
  const load=useCallback(async()=>{
-  const {data,error}=await sb.from('orders').select('id,status,note,created_at,tables(number),order_items(name,qty)')
+  const {data,error}=await sb.from('orders').select('id,status,note,created_at,tables(number),table_sessions(status),order_items(name,qty)')
    .eq('local_id',local).in('status',['new','preparing','ready']).order('created_at');
   if(error)return setErr(msg(error));
   if(!data)return;
-  const fresh=data.filter(o=>o.status==='new'&&seen.current&&!seen.current.has(o.id));
+  const active=data.filter(o=>o.table_sessions?.status!=='closed');   // una mesa cerrada ya no se prepara
+  const fresh=active.filter(o=>o.status==='new'&&seen.current&&!seen.current.has(o.id));
   if(fresh.length)beep();
   if(fresh.length&&autoRef.current){
    try{fresh.forEach(o=>printKitchenTicket({order:o,localName}))}
    catch(e){console.error('No se pudo imprimir la comanda',e)}
   }
-  seen.current=new Set(data.map(o=>o.id));setRows(data)},[local,localName]);
+  seen.current=new Set(active.map(o=>o.id));setRows(active)},[local,localName]);
  useEffect(()=>{
   load();
   const ch=sb.channel('k-'+local).on('postgres_changes',{event:'*',schema:'public',table:'orders',filter:`local_id=eq.${local}`},load)
