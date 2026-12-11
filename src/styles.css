@@ -276,6 +276,7 @@ label{font-size:14px}
   box-shadow:0 30px 80px -30px rgba(0,0,0,.55);
 }
 .qr-url{font-size:11px;color:#6b6257;word-break:break-all;margin-top:10px;background:var(--bg);border-radius:8px;padding:6px 8px}
+.qr-hint{font-size:12px;line-height:1.4;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:8px 10px;margin:10px 0 0;text-align:left}
 .qr-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
 
 /* ===== Cocina ===== */

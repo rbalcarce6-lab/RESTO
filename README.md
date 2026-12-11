@@ -90,6 +90,14 @@ VITE_SUPABASE_ANON_KEY=TU_ANON_KEY
 
 Usá siempre la **anon key**. Nunca pongas la `service_role` en el frontend.
 
+Opcional: si abrís el panel en `localhost` pero vas a escanear los QR desde un celular, agregá la dirección de tu PC en la red:
+
+```env
+VITE_PUBLIC_URL=http://192.168.1.50:5173
+```
+
+En desarrollo Vite detecta la IP de la red automáticamente; `VITE_PUBLIC_URL` sirve para fijarla a mano o para producción.
+
 ### 5. Instalar y ejecutar
 
 ```bash

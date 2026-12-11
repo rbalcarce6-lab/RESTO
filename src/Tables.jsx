@@ -2,6 +2,7 @@ import {useEffect,useState,useCallback} from 'react';
 import {QRCodeSVG} from 'qrcode.react';
 import {sb} from './supabase.js';
 import {printQr} from './print.js';
+import {tableUrl,isLocalUrl} from './publicUrl.js';
 const money=c=>'$ '+(c/100).toLocaleString('es-AR');
 const PL={mp:'Mercado Pago',qr:'QR',card:'Tarjeta',cash:'Efectivo'};
 const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',waiter:'Mozo'};
@@ -82,13 +83,14 @@ export default function Tables({local,role}){
   </div>
   {qr&&loc&&(()=>{
    const t=tbs.find(x=>x.id===qr);if(!t)return null;
-   const url=`${location.origin}/m/${loc.slug}/${t.number}`;
+   const url=tableUrl(loc.slug,t.number);
    return <div className="qr-modal" role="dialog" aria-modal="true" aria-label={`QR de la mesa ${t.number}`} onClick={e=>{if(e.target===e.currentTarget)setQr(null)}}>
     <div className="qr-box">
      <span className="overline">Mesa {t.number}</span>
      <h2 style={{margin:'2px 0 12px'}}>QR de la mesa</h2>
      <div id={`qr-${t.id}`}><QRCodeSVG value={url} size={200}/></div>
      <div className="qr-url">{url}</div>
+     {isLocalUrl(url)&&<p className="qr-hint">Para escanear desde el celular, abrí el panel desde la IP de esta computadora en la red Wi-Fi (por ejemplo <b>http://192.168.x.x:5173/staff</b>).</p>}
      <div className="qr-actions">
       <button className="pri" onClick={()=>printQr({svg:document.getElementById(`qr-${t.id}`)?.innerHTML||'',url,table:t.number,localName:loc.name})}>Imprimir QR</button>
       <button className="ghost" onClick={()=>setQr(null)}>Cerrar</button>
