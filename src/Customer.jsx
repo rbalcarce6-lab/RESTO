@@ -77,9 +77,10 @@ export default function Customer(){
  const [view,setView]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[paying,setPaying]=useState(false),[notice,setNotice]=useState(''),[closed,setClosed]=useState(false),ck=useRef(ls.get(K+':k'));
 
  const join=useCallback(async()=>{
+  setClosed(false);
   const {data,error}=await sb.rpc('join_table',{p_slug:slug,p_table:+table});
   if(error){setErr(msg(error));return}
-  setErr('');setClosed(false);ls.set(K+':s',data);setSess(data)},[slug,table]);
+  setErr('');ls.set(K+':s',data);setSess(data)},[slug,table]);
  const reset=(wasClosed=false)=>{ls.set(K+':s',null);ls.set(K+':c',{});ls.set(K+':k',null);ck.current=null;setCart({});setNote('');setView(null);setSess(null);setOpen(false);setSel(null);setNotice('');setClosed(wasClosed)};
  const refresh=useCallback(async()=>{
   if(!sess)return;
@@ -156,7 +157,8 @@ export default function Customer(){
 
  if(!sess&&closed)return <div className="c" style={{'--ac':'#1e3a5f','--on':'#fff','--acd':'#1e3a5f'}}><style>{CSS}</style>
   <h1 className="nm">Gracias por tu visita</h1>
-  <p className="mz">La mesa se cerró. Si querés volver a pedir, escaneá el QR de tu mesa.</p></div>;
+  <p className="mz">La mesa se cerró. Si querés volver a pedir, escaneá el QR de tu mesa.</p>
+  <button className="cta" style={{marginTop:16}} onClick={()=>{setErr('');join()}}>Volver a pedir</button></div>;
  if(!sess)return <div className="c" style={{'--ac':'#1e3a5f','--on':'#fff','--acd':'#1e3a5f'}}><style>{CSS}</style>
   <h1 className="nm">Pedidos</h1><p className={err?'err':'mz'}>{err||'Conectando…'}</p>{err&&<button className="cta" onClick={join}>Reintentar</button>}</div>;
 

@@ -20,6 +20,7 @@ const CREATE_ERR={
 const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',waiter:'Mozo'};
 const errMsg=e=>AUTH_ERR[e.message]||CREATE_ERR[e.message]||e.message;
 const tabFor=role=>role==='cashier'?'t':'k';
+const tabsFor=role=>role==='owner'?['k','t','o']:role==='cashier'?['t']:role==='kitchen'?['k']:['k','t'];
 
 const AuthShell=({title,subtitle,children})=><div className="auth"><div className="auth-card">
  <span className="overline">Pedidos QR</span>
@@ -50,9 +51,10 @@ export default function Staff(){
   if(error){setErr(errMsg(error));setMem(null);return}
   const rows=data||[];setMems(rows);
   const m=rows.find(x=>x.local_id===prefer)||rows.find(x=>x.role==='owner')||rows[0]||null;
-  setMem(m);if(m)setTab(tabFor(m.role));
+  setMem(m);if(m)setTab(prev=>tabsFor(m.role).includes(prev)?prev:tabFor(m.role));
  };
- useEffect(()=>{if(user)loadMem();else{setMem(undefined);setMems([])}},[user]);
+ const userId=user?.id;
+ useEffect(()=>{if(userId)loadMem();else{setMem(undefined);setMems([])}},[userId]);
 
  const auth=async up=>{
   setErr('');setNotice('');
@@ -129,7 +131,7 @@ export default function Staff(){
     {o&&<button className={tab==='o'?'on':''} onClick={()=>setTab('o')}>Dueño</button>}
    </nav>
    <div className="top-actions">
-    {mems.length>1&&<select className="local-select" aria-label="Local" value={mem.local_id} onChange={e=>{const m=mems.find(x=>x.local_id===e.target.value);if(m){setMem(m);setTab(tabFor(m.role))}}}>
+    {mems.length>1&&<select className="local-select" aria-label="Local" value={mem.local_id} onChange={e=>{const m=mems.find(x=>x.local_id===e.target.value);if(m){setMem(m);setTab(prev=>tabsFor(m.role).includes(prev)?prev:tabFor(m.role))}}}>
      {mems.map(m=><option key={m.local_id} value={m.local_id}>{m.locals?.name||'Local'} · {m.role}</option>)}
     </select>}
     {o&&<button className="ghost" onClick={()=>{setF({...f,n:'',s:'',t:10});setNewLocal(true);setErr('')}}>+ Local</button>}
