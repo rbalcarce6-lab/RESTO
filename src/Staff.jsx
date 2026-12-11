@@ -119,7 +119,7 @@ export default function Staff(){
 
  const k=['owner','kitchen','waiter'].includes(mem.role),t=['owner','cashier','waiter'].includes(mem.role),o=mem.role==='owner';
  const currentName=mem.locals?.name||'Mi local';
- return <div className={`app ${tab==='k'?'app-kitchen':''}`}>
+ return <div className="app">
   <header className="topbar">
    <div className="brandmark">
     {mem.locals?.logo_path?<img className="mark mark-logo" src={photo(mem.locals.logo_path)} alt=""/>:<div className="mark">QR</div>}
