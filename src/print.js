@@ -12,6 +12,7 @@ body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 .it{display:flex;gap:6px;margin:4px 0;font-size:13px}
 .q{font-weight:700;min-width:24px}
 .note{border:1px solid #000;padding:4px;margin-top:6px;font-weight:700;white-space:pre-wrap}
+.rm{display:inline-block;border:1px solid #000;padding:1px 4px;margin-top:2px;font-weight:700;font-size:12px;letter-spacing:.02em}
 .big{font-size:24px;font-weight:700}
 `;
 
@@ -62,7 +63,7 @@ export function printKitchenTicket({ order, localName }) {
     <div class="row b"><span class="big">MESA ${esc(table)}</span><span>${esc(fmtTime(created))}</span></div>
     <div class="row m"><span>Pedido ${esc(short)}</span><span>${totalItems} ${totalItems === 1 ? 'ítem' : 'ítems'}</span></div>
     <div class="hr"></div>
-    ${items.map(i => `<div class="it"><span class="q">${esc(i.qty)}×</span><span>${esc(i.name)}</span></div>`).join('')}
+    ${items.map(i => `<div class="it"><span class="q">${esc(i.qty)}×</span><div><span>${esc(i.name)}</span>${(i.removed || []).length ? `<div class="rm">SIN ${(i.removed || []).map(r => esc(r.name)).join(' · ')}</div>` : ''}</div></div>`).join('')}
     ${order?.note ? `<div class="note">NOTA: ${esc(order.note)}</div>` : ''}
     <div class="hr"></div>
     <div class="c m">${esc(fmtDate(created))}</div>

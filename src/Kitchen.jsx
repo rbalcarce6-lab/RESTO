@@ -16,7 +16,7 @@ export default function Kitchen({local,localName}){
  const autoRef=useRef(autoPrint);
  useEffect(()=>{autoRef.current=autoPrint;try{localStorage.setItem('k:auto',autoPrint?'1':'0')}catch{}},[autoPrint]);
  const load=useCallback(async()=>{
-  const {data,error}=await sb.from('orders').select('id,status,note,created_at,tables(number),table_sessions(status),order_items(name,qty)')
+  const {data,error}=await sb.from('orders').select('id,status,note,created_at,tables(number),table_sessions(status),order_items(name,qty,removed)')
    .eq('local_id',local).in('status',['new','preparing','ready']).order('created_at');
   if(error)return setErr(msg(error));
   if(!data)return;
@@ -73,7 +73,7 @@ export default function Kitchen({local,localName}){
         <div><span className="order-label">Mesa</span><strong className="order-table">{o.tables?.number}</strong></div>
         <span className={'chip '+(mn>15?'chip-late':'')}>{mn} min</span>
        </div>
-       <div className="order-items">{(o.order_items||[]).map((x,i)=><div className="oi" key={i}><span className="qn">{x.qty}×</span><span>{x.name}</span></div>)}</div>
+       <div className="order-items">{(o.order_items||[]).map((x,i)=><div className="oi" key={i}><span className="qn">{x.qty}×</span><div className="oi-tx"><span>{x.name}</span>{(x.removed||[]).length>0&&<div className="oi-removed">{x.removed.map(r=><span className="rm" key={r.id}>SIN {r.name}</span>)}</div>}</div></div>)}</div>
        {o.note&&<div className="order-note">Nota: {o.note}</div>}
        <div className="order-actions">
         <button className="pri" onClick={()=>go(o.id,NEXT[k][0])}>{NEXT[k][1]}</button>

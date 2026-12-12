@@ -64,12 +64,15 @@ En **SQL Editor**, ejecutá en este orden:
 1. `supabase/migrations/001_core.sql`
 2. `supabase/migrations/002_product_ready.sql`
 3. `supabase/migrations/003_payments.sql`
+4. `supabase/migrations/004_ingredients.sql`
 
 La migración 002 agrega las columnas y funciones que usa el panel del dueño, los llamados al mozo, las fotos y las métricas. También crea el bucket público `menu-photos` y sus políticas.
 
 La migración 003 agrega los cobros online con Mercado Pago, el campo de moneda por local, la anulación de cobros pendientes y la reconciliación idempotente desde el webhook.
 
-> Si vas a crear otra instancia desde cero, ejecutá siempre 001, 002 y 003, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
+La migración 004 agrega los ingredientes removibles por plato: el dueño los carga desde **Dueño → Menú → Ingredientes**, el cliente destilda lo que no quiere y la cocina ve los cambios en rojo. También guarda una copia de las modificaciones en cada pedido.
+
+> Si vas a crear otra instancia desde cero, ejecutá siempre 001, 002, 003 y 004, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
 
 ### 3. Configurar Auth
 En **Authentication > Providers > Email**:
@@ -109,7 +112,7 @@ npm run dev
 1. Abrí `/staff`.
 2. Creá tu cuenta e iniciá sesión.
 3. Creá el local con nombre, identificador (ej: `mi-resto`) y cantidad de mesas.
-4. Entrá a **Dueño** y cargá los platos, precios, fotos y categorías.
+4. Entrá a **Dueño** y cargá los platos, precios, fotos, categorías e ingredientes.
 5. Entrá a **Mesas y caja**, abrí una mesa y tocá **QR**.
 6. Escaneá el QR con el celular y probá un pedido.
 7. Mirá la pantalla de **Cocina** y confirmá el cobro desde **Mesas y caja**.
@@ -175,12 +178,26 @@ En **Cocina**:
 
 El ticket está pensado para impresoras térmicas de 80 mm y usa el diálogo de impresión del navegador. Para impresión silenciosa (sin diálogo) necesitás un agente local o configurar Chrome/Edge en modo kiosco con la impresora predeterminada. El navegador no puede imprimir sin diálogo de forma confiable.
 
+Los ingredientes que el cliente sacó se imprimen en negrita y recuadrados debajo del plato: **SIN cebolla**.
+
+### 9. Ingredientes y pedidos personalizados
+
+En **Dueño → Menú**, cada plato tiene el botón **Ingredientes**:
+
+- Cargá los ingredientes una vez por plato.
+- Todos se pueden sacar por defecto.
+- Destildá **Se puede sacar** en los que van siempre, como el pan o la carne.
+
+El cliente ve todos los ingredientes en la ficha del plato. Los fijos llevan candado y los removibles se destildan. Los platos con ingredientes removibles muestran **Elegir** en la carta; los demás siguen mostrando **Agregar** y se piden directo.
+
+Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líneas separadas: “Hamburguesa sin cebolla” y “Hamburguesa sin pepinillos”. La cocina y la comanda impresa muestran esas excepciones en rojo. Quitar ingredientes no cambia el precio, y el servidor valida que lo que se intenta quitar sea realmente removible.
+
 ---
 
 ## Despliegue
 
 ### Supabase
-- Ejecutá las migraciones 001, 002 y 003.
+- Ejecutá las migraciones 001, 002, 003 y 004.
 - Desplegá `mp-create-checkout` y `mp-webhook`.
 - Configurá `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `SITE_URL` y, si corresponde, `MP_SANDBOX`.
 - El webhook debe quedar sin verificación JWT; `supabase/config.toml` ya lo configura.
@@ -205,6 +222,7 @@ El ticket está pensado para impresoras térmicas de 80 mm y usa el diálogo de 
 - El personal autenticado usa RPCs y lecturas permitidas por RLS.
 - El token de sesión de mesa es un UUID; sin token no se puede pedir ni iniciar un checkout.
 - Los precios, el total, el stock y la hora los calcula el servidor.
+- El servidor valida que cada ingrediente que se intenta quitar exista en el plato y sea removible.
 - Las fotos se guardan en `menu-photos` y solo el dueño del local puede subir o borrar archivos de su carpeta.
 - `attach_checkout` y `reconcile_mp_payment` solo pueden ejecutarse con `service_role`; el navegador nunca recibe esa clave.
 - El webhook valida la firma `x-signature` de Mercado Pago con HMAC SHA-256.
@@ -218,13 +236,14 @@ El ticket está pensado para impresoras térmicas de 80 mm y usa el diálogo de 
 ## Checklist antes de ofrecerlo a un cliente
 
 ### Funcional
-- [ ] Ejecutar 001, 002 y 003 en un Supabase limpio.
+- [ ] Ejecutar 001, 002, 003 y 004 en un Supabase limpio.
 - [ ] Crear cuenta, confirmar email y recuperar contraseña.
 - [ ] Crear local y cargar al menos 10 platos con fotos.
 - [ ] Abrir mesa, escanear QR desde dos celulares y pedir.
 - [ ] Ver el pedido en Cocina y avanzar todos los estados.
 - [ ] Anular un pedido y verificar que vuelve el stock.
 - [ ] Probar stock limitado y plato agotado.
+- [ ] Cargar ingredientes, quitar uno desde el celular y verlo en rojo en Cocina y en la comanda.
 - [ ] Probar doble toque en “Enviar pedido” y confirmar que no duplica.
 - [ ] Probar llamar al mozo y pedir la cuenta.
 - [ ] Confirmar pago manual y cerrar mesa.

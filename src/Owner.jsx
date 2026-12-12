@@ -30,6 +30,7 @@ const validTz=t=>{try{new Intl.DateTimeFormat('en',{timeZone:t});return true}cat
 export default function Owner({local,me}){
  const [sales,setSales]=useState(null),[items,setItems]=useState([]),[staff,setStaff]=useState([]),[nt,setNt]=useState(0);
  const [brand,setBrand]=useState(null),[err,setErr]=useState(''),[rev,setRev]=useState(0),[nw,setNw]=useState({n:'',p:''}),[st,setSt]=useState({e:'',r:'waiter'});
+ const [ing,setIng]=useState(null),[ingErr,setIngErr]=useState('');
  const fail=e=>setErr(ERR[e.message]||e.message);
  const load=useCallback(async()=>{
   const [a,b,c,d]=await Promise.all([
@@ -47,7 +48,7 @@ export default function Owner({local,me}){
 
  const upd=async(id,patch)=>{
   const {error}=await sb.from('menu_items').update(patch).eq('id',id);
-  if(error)return fail(error);setErr('');setItems(is=>is.map(x=>x.id===id?{...x,...patch}:x))};
+  if(error){fail(error);return false}setErr('');setItems(is=>is.map(x=>x.id===id?{...x,...patch}:x));return true};
  const add=async()=>{
   const c=Math.round(num(nw.p)*100);
   if(!nw.n.trim()||!(c>=0))return setErr('Escribe el nombre y un precio válido.');
@@ -72,6 +73,18 @@ export default function Owner({local,me}){
  const saveBrand=async patch=>{
   const {error}=await sb.from('locals').update(patch).eq('id',local);
   if(error)return fail(error);setErr('');setBrand(b=>({...b,...patch}))};
+ const openIng=i=>{setErr('');setIngErr('');setIng({id:i.id,name:i.name,list:(i.ingredients||[]).map(x=>({...x}))})};
+ const addIng=()=>setIng(s=>({...s,list:[...s.list,{id:uid(),name:'',removable:true}]}));
+ const setIngRow=(id,patch)=>setIng(s=>({...s,list:s.list.map(x=>x.id===id?{...x,...patch}:x)}));
+ const delIng=id=>setIng(s=>({...s,list:s.list.filter(x=>x.id!==id)}));
+ const saveIng=async()=>{
+  if(!ing)return;
+  const list=ing.list.map(x=>({id:x.id,name:x.name.trim(),removable:!!x.removable})).filter(x=>x.name);
+  const names=list.map(x=>x.name.toLowerCase());
+  if(new Set(names).size!==names.length)return setIngErr('No repitas el mismo ingrediente en un plato.');
+  const ok=await upd(ing.id,{ingredients:list});
+  if(ok)setIng(null);else setIngErr('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
+ };
  const setLogo=async file=>{
   if(!file)return;
   if(!file.type.startsWith('image/'))return setErr('Elige una imagen (JPG, PNG o WebP).');
@@ -179,6 +192,9 @@ export default function Owner({local,me}){
       <input inputMode="numeric" placeholder="sin control" defaultValue={i.stock??''} onBlur={e=>{const v=e.target.value.trim();upd(i.id,{stock:v===''?null:Math.max(0,parseInt(v)||0)})}}/>
      </label>
     </div>
+    <button className="ghost ing-open" onClick={()=>openIng(i)}>
+     {i.ingredients?.length?`Ingredientes (${i.ingredients.length})`:'+ Agregar ingredientes'}
+    </button>
     <div className="menu-footer">
      <label className="check"><input type="checkbox" checked={i.available} onChange={e=>upd(i.id,{available:e.target.checked})}/> Disponible</label>
      <button className="ghost danger-text" onClick={()=>del(i)}>Eliminar</button>
@@ -207,5 +223,30 @@ export default function Owner({local,me}){
    </select>
    <button className="pri" onClick={addStaff}>Agregar al personal</button>
   </div>
+  {ing&&<div className="qr-modal" role="dialog" aria-modal="true" aria-label={`Ingredientes de ${ing.name}`} onClick={e=>{if(e.target===e.currentTarget)setIng(null)}}>
+   <div className="ing-box" onClick={e=>e.stopPropagation()}>
+    <div className="ing-head">
+     <div><span className="overline">Ingredientes</span><h2 style={{margin:'2px 0 4px'}}>{ing.name}</h2></div>
+     <button className="ing-x" aria-label="Cerrar" onClick={()=>setIng(null)}>✕</button>
+    </div>
+    <p className="mu" style={{margin:'0 0 12px'}}>Todos se pueden sacar por defecto. Destildá los que van siempre, como el pan o la carne.</p>
+    {(ingErr||err)&&<p className="err">{ingErr||err}</p>}
+    <div className="ing-list">
+     {ing.list.map(x=><div className="ing-row" key={x.id}>
+      <input value={x.name} maxLength={40} placeholder="Ej: Cebolla" onChange={e=>setIngRow(x.id,{name:e.target.value})}/>
+      <label className="check"><input type="checkbox" checked={x.removable} onChange={e=>setIngRow(x.id,{removable:e.target.checked})}/> Se puede sacar</label>
+      <button className="ghost danger-text" onClick={()=>delIng(x.id)}>Quitar</button>
+     </div>)}
+     {!ing.list.length&&<p className="mu" style={{margin:'4px 0'}}>Todavía no cargaste ingredientes. Si no cargás ninguno, el plato se pide como siempre.</p>}
+    </div>
+    <div className="ing-actions">
+     <button className="ghost" onClick={addIng}>+ Agregar ingrediente</button>
+     <div style={{display:'flex',gap:8}}>
+      <button className="ghost" onClick={()=>setIng(null)}>Cancelar</button>
+      <button className="pri" onClick={saveIng}>Guardar</button>
+     </div>
+    </div>
+   </div>
+  </div>}
  </div>;
 }

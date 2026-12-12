@@ -7,9 +7,15 @@ const money=c=>'$ '+(c/100).toLocaleString('es-AR');
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const PL={mp:'Mercado Pago',qr:'QR',card:'Tarjeta',cash:'Efectivo'};
 const ST={new:'Recibido',preparing:'Preparando',ready:'Listo',delivered:'Entregado'};
-const ERR={mesa_cerrada:'La mesa todavía no está abierta. Pedile al mozo que la habilite.',mesa_inexistente:'No encontramos esta mesa.',limite_pedidos:'Llegaste al límite de pedidos de esta mesa.',nada_para_pagar:'No hay nada para pagar.',sesion_invalida:'La sesión de la mesa venció. Volvé a escanear el QR.',tipo_invalido:'No se pudo avisar al personal.',metodo_invalido:'Ese medio de pago no está disponible.',pagos_online_deshabilitados:'El pago online no está habilitado en este local.'};
+const ERR={mesa_cerrada:'La mesa todavía no está abierta. Pedile al mozo que la habilite.',mesa_inexistente:'No encontramos esta mesa.',limite_pedidos:'Llegaste al límite de pedidos de esta mesa.',nada_para_pagar:'No hay nada para pagar.',sesion_invalida:'La sesión de la mesa venció. Volvé a escanear el QR.',tipo_invalido:'No se pudo avisar al personal.',metodo_invalido:'Ese medio de pago no está disponible.',pagos_online_deshabilitados:'El pago online no está habilitado en este local.',ingrediente_invalido:'La carta cambió. Volvé a elegir el plato e intentá de nuevo.',pedido_invalido:'No pudimos leer el pedido. Probá de nuevo.',cantidad_invalida:'Revisá las cantidades del pedido.'};
 const msg=e=>ERR[e.message]||(e.message?.startsWith('sin_stock')?'Se agotó: '+e.message.split(':')[1]:'No se pudo completar. Reintentá.');
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+const lineKey=(id,removed=[])=>id+'|'+removed.map(x=>typeof x==='string'?x:x.id).slice().sort().join(',');
+const normalizeCart=raw=>{
+ if(Array.isArray(raw))return raw.filter(l=>l&&l.id&&+l.qty>0).map(l=>({id:l.id,qty:Math.min(50,Math.max(1,+l.qty)),removed:Array.isArray(l.removed)?l.removed.filter(x=>x&&x.id&&x.name):[]}));
+ if(raw&&typeof raw==='object')return Object.entries(raw).filter(([,q])=>+q>0).map(([id,q])=>({id,qty:Math.min(50,+q),removed:[]}));
+ return [];
+};
 // colores: texto legible sobre el color de marca y una variante oscura para precios
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const lum=h=>{const [r,g,b]=rgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
@@ -20,6 +26,8 @@ const ini=s=>String(s||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).
 const IMG=<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a39a8f" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>;
 const BELL=<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>;
 const Step=({q,onChange})=><div className="sp"><button aria-label="Quitar uno" onClick={()=>onChange(-1)}>−</button><span>{q}</span><button aria-label="Agregar uno" onClick={()=>onChange(1)}>+</button></div>;
+const LOCK=<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>;
+const sinText=r=>(r||[]).length?'Sin '+r.map(x=>x.name.toLowerCase()).join(', '):'';
 
 const CSS=`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;700&display=swap');
 .c{min-height:100vh;background:#fafaf8;color:#1c1b19;font-family:'DM Sans',system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 120px;max-width:560px;margin:auto}
@@ -58,6 +66,13 @@ const CSS=`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garam
 .c .himg{width:100%;max-height:220px;object-fit:cover;border-radius:4px;margin:12px 0}
 .c h3{font-size:19px;font-weight:700;margin:18px 0 6px}.c .pl{white-space:pre-line;margin:0;line-height:1.45}
 .c .ln{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #e6e4df}
+.c .ings{display:grid;gap:6px;margin:8px 0 0}
+.c .ing{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:1px solid #e6e4df;border-radius:6px;font-size:15px}
+.c .ing input{width:20px;height:20px;margin:0;accent-color:var(--ac)}
+.c .ing.fixed{color:#6b6a66;background:#fafaf8}
+.c .ing .lk2{display:inline-flex;color:#8a857c}
+.c .ing-hint{margin:0 0 4px}
+.c .pickrow{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .c textarea{width:100%;border:1px solid #d9d6cf;border-radius:6px;padding:10px;font:inherit;font-size:14px;margin:12px 0;background:#fff;color:#1c1b19}
 .c .cta{width:100%;min-height:52px;border:0;border-radius:6px;background:var(--ac);color:var(--on);font-size:16px;font-weight:500;letter-spacing:.01em}.c .cta:disabled{opacity:.6}
 .c .sec{width:100%;min-height:48px;border-radius:6px;border:1px solid #d9d6cf;background:#fff;font-size:15px;font-weight:500;margin-top:10px}
@@ -72,8 +87,8 @@ const CSS=`@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garam
 
 export default function Customer(){
  const {slug,table}=useParams(),K=`m:${slug}:${table}`;
- const [sess,setSess]=useState(()=>ls.get(K+':s')),[menu,setMenu]=useState([]),[cart,setCart]=useState(()=>ls.get(K+':c')||{});
- const [note,setNote]=useState(()=>ls.get(K+':n')||''),[sel,setSel]=useState(null),[open,setOpen]=useState(false),[cat,setCat]=useState(null);
+ const [sess,setSess]=useState(()=>ls.get(K+':s')),[menu,setMenu]=useState([]),[cart,setCart]=useState(()=>normalizeCart(ls.get(K+':c')));
+ const [note,setNote]=useState(()=>ls.get(K+':n')||''),[sel,setSel]=useState(null),[draftRemoved,setDraftRemoved]=useState([]),[open,setOpen]=useState(false),[cat,setCat]=useState(null);
  const [view,setView]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[paying,setPaying]=useState(false),[notice,setNotice]=useState(''),[closed,setClosed]=useState(false),ck=useRef(ls.get(K+':k'));
 
  const join=useCallback(async()=>{
@@ -81,7 +96,7 @@ export default function Customer(){
   const {data,error}=await sb.rpc('join_table',{p_slug:slug,p_table:+table});
   if(error){setErr(msg(error));return}
   setErr('');ls.set(K+':s',data);setSess(data)},[slug,table]);
- const reset=(wasClosed=false)=>{ls.set(K+':s',null);ls.set(K+':c',{});ls.set(K+':k',null);ck.current=null;setCart({});setNote('');setView(null);setSess(null);setOpen(false);setSel(null);setNotice('');setClosed(wasClosed)};
+ const reset=(wasClosed=false)=>{ls.set(K+':s',null);ls.set(K+':c',[]);ls.set(K+':k',null);ck.current=null;setCart([]);setNote('');setView(null);setSess(null);setOpen(false);setSel(null);setNotice('');setClosed(wasClosed)};
  const refresh=useCallback(async()=>{
   if(!sess)return;
   const [v,m]=await Promise.all([sb.rpc('get_session',{p_token:sess.token}),sb.rpc('get_menu',{p_token:sess.token})]);
@@ -110,19 +125,29 @@ export default function Customer(){
  useEffect(()=>ls.set(K+':c',cart),[cart]);   // el carrito sobrevive a recargas
  useEffect(()=>ls.set(K+':n',note),[note]);
 
- const add=(id,d)=>{ck.current=null;ls.set(K+':k',null);
-  setCart(c=>{const q=Math.max(0,(c[id]||0)+d),n={...c};if(q)n[id]=q;else delete n[id];return n})};
- const lines=menu.filter(i=>cart[i.id]);
- const count=lines.reduce((s,i)=>s+cart[i.id],0);
- const sub=lines.reduce((s,i)=>s+i.price_cents*cart[i.id],0);   // informativo: el total real lo calcula el servidor
+ const add=(id,d,removed=[])=>{ck.current=null;ls.set(K+':k',null);
+  const key=lineKey(id,removed);
+  setCart(c=>{
+   const i=c.findIndex(l=>lineKey(l.id,l.removed)===key);
+   if(i<0)return d>0?[...c,{id,qty:Math.min(50,d),removed}]:c;
+   const q=Math.max(0,Math.min(50,c[i].qty+d));
+   return q?c.map((l,j)=>j===i?{...l,qty:q}:l):c.filter((_,j)=>j!==i)})};
+ const step=(key,d)=>{ck.current=null;ls.set(K+':k',null);
+  setCart(c=>c.map(l=>lineKey(l.id,l.removed)===key?{...l,qty:Math.max(0,Math.min(50,l.qty+d))}:l).filter(l=>l.qty>0))};
+ const lines=cart.map(l=>({...l,item:menu.find(i=>i.id===l.id)})).filter(l=>l.item);
+ const count=lines.reduce((s,l)=>s+l.qty,0);
+ const sub=lines.reduce((s,l)=>s+l.item.price_cents*l.qty,0);   // informativo: el total real lo calcula el servidor
+ const qtyOf=id=>cart.filter(l=>l.id===id).reduce((s,l)=>s+l.qty,0);
+ const openItem=id=>{setSel(id);setDraftRemoved([])};
+ const removableOf=i=>(i.ingredients||[]).filter(x=>x.removable);
 
  async function send(){
   if(!lines.length||busy)return;setBusy(true);
   ck.current=ck.current||uid();ls.set(K+':k',ck.current);   // misma clave en reintentos y doble toque
-  const {error}=await sb.rpc('create_order',{p_token:sess.token,p_client_key:ck.current,p_items:lines.map(i=>({id:i.id,qty:cart[i.id]})),p_note:note.trim()});
+  const {error}=await sb.rpc('create_order',{p_token:sess.token,p_client_key:ck.current,p_items:lines.map(l=>({id:l.id,qty:l.qty,removed:l.removed.map(x=>x.id)})),p_note:note.trim()});
   setBusy(false);
   if(error){setErr(msg(error));return}   // el carrito NO se borra si falla
-  ck.current=null;ls.set(K+':k',null);setCart({});setNote('');setErr('');setOpen(false);refresh()}
+  ck.current=null;ls.set(K+':k',null);setCart([]);setNote('');setErr('');setOpen(false);refresh()}
  async function openCheckout(id){
   const {data,error}=await sb.functions.invoke('mp-create-checkout',{body:{payment_id:id,token:sess.token}});
   if(error){
@@ -173,6 +198,7 @@ export default function Customer(){
  const cc=tabs.includes(cat)?cat:tabs[0];
  const shown=tabs.length?menu.filter(i=>(i.category||'Otros')===cc):menu;
  const det=sel&&menu.find(x=>x.id===sel);
+ const detIng=det?.ingredients||[],detLines=det?cart.filter(l=>l.id===det.id):[];
 
  return <div className="c" style={{'--ac':color,'--on':onColor(color),'--acd':shade(color,.78)}}><style>{CSS}</style>
   <div className="hd">
@@ -190,13 +216,15 @@ export default function Customer(){
   </div>}
   {tabs.length>1&&<div className="tb">{tabs.map(t=><button key={t} className={t===cc?'on':''} onClick={()=>setCat(t)}>{t}</button>)}</div>}
   <div style={{marginTop:tabs.length>1?0:16}}>
-  {shown.map(i=>{const q=cart[i.id]||0;
+  {shown.map(i=>{const q=qtyOf(i.id),pick=removableOf(i).length>0;
    return <div className={'cd'+(i.available?'':' off')} key={i.id}>
-    <button className="ph" aria-label={'Ver '+i.name} onClick={()=>setSel(i.id)}>{i.image_path?<img src={photo(i.image_path)} alt="" loading="lazy"/>:IMG}</button>
+    <button className="ph" aria-label={'Ver '+i.name} onClick={()=>openItem(i.id)}>{i.image_path?<img src={photo(i.image_path)} alt="" loading="lazy"/>:IMG}</button>
     <div className="tx"><strong>{i.name}</strong><p>{i.description}</p>
-     {(i.details||i.allergens)&&<button className="lk" onClick={()=>setSel(i.id)}>Ver qué contiene</button>}
+     {(i.details||i.allergens)&&<button className="lk" onClick={()=>openItem(i.id)}>Ver qué contiene</button>}
      <div className="rw"><span className="pr">{money(i.price_cents)}</span>
-      {!i.available?<span className="chip">Agotado</span>:q===0?<button className="ad" onClick={()=>add(i.id,1)}>Agregar</button>:<Step q={q} onChange={d=>add(i.id,d)}/>}
+      {!i.available?<span className="chip">Agotado</span>:pick
+       ?<div className="pickrow">{q>0&&<span className="chip">{q} en pedido</span>}<button className="ad" onClick={()=>openItem(i.id)}>Elegir</button></div>
+       :q===0?<button className="ad" onClick={()=>add(i.id,1)}>Agregar</button>:<Step q={q} onChange={d=>add(i.id,d)}/>}
      </div></div></div>})}
   </div>
   {(count>0||orders.length>0)&&<button className="bb" onClick={()=>setOpen(true)}>
@@ -210,23 +238,42 @@ export default function Customer(){
    {det.description&&<p>{det.description}</p>}
    {det.details&&<><h3>Qué contiene</h3><p className="pl">{det.details}</p></>}
    {det.allergens&&<><h3>Alérgenos</h3><p className="pl">{det.allergens}</p></>}
-   {!det.description&&!det.details&&!det.allergens&&<p className="mz">Este plato todavía no tiene detalle cargado.</p>}
-   <div style={{marginTop:16}}>{!det.available?<span className="chip">Agotado</span>:(cart[det.id]||0)===0
-    ?<button className="cta" onClick={()=>add(det.id,1)}>Agregar</button>
-    :<div className="row"><Step q={cart[det.id]} onChange={d=>add(det.id,d)}/><button className="cta" style={{flex:1}} onClick={()=>setSel(null)}>Listo</button></div>}</div>
+   {detIng.length>0&&<>
+    <h3>Ingredientes</h3>
+    <p className="mz ing-hint">Destildá lo que no querés. Lo que tiene candado va siempre.</p>
+    <div className="ings">
+     {detIng.map(x=>x.removable
+      ?<label className="ing" key={x.id}><input type="checkbox" checked={!draftRemoved.includes(x.id)} onChange={e=>setDraftRemoved(r=>e.target.checked?r.filter(y=>y!==x.id):[...r,x.id])}/><span>{x.name}</span></label>
+      :<div className="ing fixed" key={x.id}><span className="lk2">{LOCK}</span><span>{x.name}</span><span className="mz" style={{marginLeft:'auto'}}>fijo</span></div>)}
+    </div>
+    {draftRemoved.length>0&&<p className="mz" style={{marginBottom:0}}>Se agrega {sinText(detIng.filter(x=>draftRemoved.includes(x.id))).toLowerCase()}.</p>}
+   </>}
+   {!det.description&&!det.details&&!det.allergens&&!detIng.length&&<p className="mz">Este plato todavía no tiene detalle cargado.</p>}
+   <div style={{marginTop:16}}>{!det.available?<span className="chip">Agotado</span>
+    :<button className="cta" onClick={()=>{
+      add(det.id,1,detIng.filter(x=>x.removable&&draftRemoved.includes(x.id)).map(x=>({id:x.id,name:x.name})));
+      setDraftRemoved([]);
+     }}>Agregar al pedido</button>}</div>
+   {detLines.length>0&&<>
+    <h3>En tu pedido</h3>
+    {detLines.map(l=><div className="ln" key={lineKey(l.id,l.removed)}>
+     <div><strong>{l.qty}× {det.name}</strong>{l.removed.length>0&&<div className="mz">{sinText(l.removed)}</div>}</div>
+     <Step q={l.qty} onChange={d=>step(lineKey(l.id,l.removed),d)}/>
+    </div>)}
+   </>}
   </div></div>}
 
   {open&&<div className="ov" onClick={()=>setOpen(false)}><div className="sh" onClick={e=>e.stopPropagation()}>
    <div className="row"><h2 className="sht">{count>0?'Tu pedido':'Mi cuenta'}</h2><button className="x" aria-label="Cerrar" onClick={()=>setOpen(false)}>✕</button></div>
    {err&&<p className="err">{err}</p>}{notice&&!err&&<p className="mz">{notice}</p>}
    {count>0&&<>
-    {lines.map(i=><div className="ln" key={i.id}><div><strong>{i.name}</strong><div className="mz">{money(i.price_cents*cart[i.id])}</div></div><Step q={cart[i.id]} onChange={d=>add(i.id,d)}/></div>)}
+    {lines.map(l=><div className="ln" key={lineKey(l.id,l.removed)}><div><strong>{l.item.name}</strong>{l.removed.length>0&&<div className="mz">{sinText(l.removed)}</div>}<div className="mz">{money(l.item.price_cents*l.qty)}</div></div><Step q={l.qty} onChange={d=>step(lineKey(l.id,l.removed),d)}/></div>)}
     <textarea maxLength={300} rows={2} value={note} onChange={e=>setNote(e.target.value)} placeholder="Notas para la cocina (ej: sin cebolla, bien cocida)"/>
     <button className="cta" disabled={busy} onClick={()=>send().catch(()=>{setBusy(false);setErr('No se pudo enviar. Reintentá.')})}>{busy?'Enviando…':`Enviar pedido, ${money(sub)}`}</button></>}
    {orders.length>0&&<>
     <h3>Tus pedidos</h3>
     {orders.map(o=><div className="od" key={o.id}><div className="row"><b>{money(o.total_cents)}</b><span className="chip">{ST[o.status]}{o.eta_seconds!=null&&`, ~${Math.max(1,Math.ceil(o.eta_seconds/60))} min`}</span></div>
-     <div className="mz">{(o.items||[]).map(x=>`${x.qty}× ${x.name}`).join(', ')}</div></div>)}
+     <div className="mz">{(o.items||[]).map(x=>`${x.qty}× ${x.name}${(x.removed||[]).length?` (${sinText(x.removed).toLowerCase()})`:''}`).join(', ')}</div></div>)}
     {due>0?<>
      <h3>Cuenta: {money(due)}</h3>
      {pend?
