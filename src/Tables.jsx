@@ -1,7 +1,8 @@
 import {useEffect,useState,useCallback} from 'react';
 import {QRCodeSVG} from 'qrcode.react';
 import {sb} from './supabase.js';
-import {printQr} from './print.js';
+import {photo} from './photo.js';
+import {printQr,brandPalette,monogram,qrNameSize} from './print.js';
 import {tableUrl,isLocalUrl} from './publicUrl.js';
 import {useConfirm,Confirm} from './Confirm.jsx';
 const money=c=>'$ '+(c/100).toLocaleString('es-AR');
@@ -24,7 +25,7 @@ export default function Tables({local,role}){
   const [a,b,c]=await Promise.all([
    sb.from('tables').select('id,number').eq('local_id',local).order('number'),
    sb.from('table_sessions').select('id,table_id,call_at,bill_at,orders(id,status,total_cents,order_items(name,qty)),payments(*)').eq('local_id',local).eq('status','open'),
-   sb.from('locals').select('slug,name').eq('id',local).single()]);
+   sb.from('locals').select('slug,name,brand_color,logo_path').eq('id',local).single()]);
   const error=a.error||b.error||c.error;
   if(error)return setErr(msg(error));
   setTbs(a.data||[]);setSes(b.data||[]);setLoc(c.data)},[local]);
@@ -118,15 +119,28 @@ export default function Tables({local,role}){
   {qr&&loc&&(()=>{
    const t=tbs.find(x=>x.id===qr);if(!t)return null;
    const url=tableUrl(loc.slug,t.number);
+   const pal=brandPalette(loc.brand_color);
+   const logoUrl=loc.logo_path?photo(loc.logo_path):'';
    return <div className="qr-modal" role="dialog" aria-modal="true" aria-label={`QR de la mesa ${t.number}`} onClick={e=>{if(e.target===e.currentTarget)setQr(null)}}>
     <div className="qr-box">
-     <span className="overline">Mesa {t.number}</span>
-     <h2 style={{margin:'2px 0 12px'}}>QR de la mesa</h2>
-     <div id={`qr-${t.id}`}><QRCodeSVG value={url} size={200}/></div>
-     <div className="qr-url">{url}</div>
+     <div className="qrp" style={{'--brand':pal.color,'--brand-line':pal.line,'--brand-soft':pal.soft}}>
+      <div className="qrp-head">
+       <div className="qrp-logo">{logoUrl?<img src={logoUrl} alt=""/>:<span className="qrp-mono">{monogram(loc.name)}</span>}</div>
+       <div className="qrp-kicker">Menú digital</div>
+       <div className={`qrp-name ${qrNameSize(loc.name)}`}>{loc.name}</div>
+      </div>
+      <div className="qrp-table"><span>Mesa</span><b>{t.number}</b></div>
+      <div id={`qr-${t.id}`} className="qrp-qr"><QRCodeSVG value={url} size={200} marginSize={4}/></div>
+      <div className="qrp-scan">Escaneá para ver la carta y pedir</div>
+      <div className="qrp-sub">Carta y pedidos desde tu celular</div>
+      <div className="qrp-foot">
+       <div className="qrp-orn"><i/></div>
+       <div className="qrp-url">{url}</div>
+      </div>
+     </div>
      {isLocalUrl(url)&&<p className="qr-hint">Para escanear desde el celular, abrí el panel desde la IP de esta computadora en la red Wi-Fi (por ejemplo <b>http://192.168.x.x:5173/staff</b>).</p>}
      <div className="qr-actions">
-      <button className="pri" onClick={()=>printQr({svg:document.getElementById(`qr-${t.id}`)?.innerHTML||'',url,table:t.number,localName:loc.name})}>Imprimir QR</button>
+      <button className="pri" onClick={()=>printQr({svg:document.getElementById(`qr-${t.id}`)?.innerHTML||'',url,table:t.number,localName:loc.name,logoUrl,brandColor:loc.brand_color})}>Imprimir QR</button>
       <button className="ghost" onClick={()=>setQr(null)}>Cerrar</button>
      </div>
     </div>
