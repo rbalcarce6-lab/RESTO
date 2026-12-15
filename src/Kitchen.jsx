@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,useCallback} from 'react';
 import {sb} from './supabase.js';
 import {printKitchenTicket} from './print.js';
-const NEXT={new:['preparing','Empezar'],preparing:['ready','Marcar listo'],ready:['delivered','Entregado']};
+import {useConfirm,Confirm} from './Confirm.jsx';
 const COLS=[['new','Nuevos'],['preparing','Preparando'],['ready','Listos']];
 let ctx;const unlock=()=>{ctx=ctx||new AudioContext();ctx.resume()};
 const beep=()=>{try{if(!ctx)return;const o=ctx.createOscillator();o.connect(ctx.destination);o.frequency.value=880;o.start();o.stop(ctx.currentTime+.25)}catch{}};
@@ -9,9 +9,12 @@ const beep=()=>{try{if(!ctx)return;const o=ctx.createOscillator();o.connect(ctx.
 const ERR={no_autorizado:'No tenés permiso para cambiar este pedido.',estado_invalido:'Ese estado no es válido.'};
 const msg=e=>ERR[e.message]||e.message;
 
-export default function Kitchen({local,localName}){
+export default function Kitchen({local,localName,role='owner'}){
+ const cf=useConfirm();
  const [rows,setRows]=useState([]),[live,setLive]=useState(false),[err,setErr]=useState(''),[,tick]=useState(0),seen=useRef(null);
  const [printed,setPrinted]=useState({});
+ const [mode,setMode]=useState('simple');
+ useEffect(()=>{let ok=true;sb.from('locals').select('kitchen_mode').eq('id',local).single().then(({data})=>{if(ok&&data?.kitchen_mode)setMode(data.kitchen_mode)});return()=>{ok=false}},[local]);
  const [autoPrint,setAutoPrint]=useState(()=>{try{return localStorage.getItem('k:auto')==='1'}catch{return false}});
  const autoRef=useRef(autoPrint);
  useEffect(()=>{autoRef.current=autoPrint;try{localStorage.setItem('k:auto',autoPrint?'1':'0')}catch{}},[autoPrint]);
@@ -39,10 +42,19 @@ export default function Kitchen({local,localName}){
  const go=async(id,st)=>{
   const {error}=await sb.rpc('set_order_status',{p_order:id,p_status:st});
   setErr(error?msg(error):'');load()};
+ const cancelOrder=async o=>{
+  const ok=await cf.ask({eyebrow:'Cocina',title:'¿Anular este pedido?',message:(o.tables?.number?`Mesa ${o.tables.number}: el pedido`:'El pedido')+' se marca como anulado y la cocina deja de prepararlo.',confirmLabel:'Anular pedido'});
+  if(ok)go(o.id,'cancelled')};
  const print=o=>{
   printKitchenTicket({order:o,localName});
   setPrinted(p=>({...p,[o.id]:true}));
   setTimeout(()=>setPrinted(p=>({...p,[o.id]:false})),1600)};
+ const simple=mode==='simple';
+ const isOwner=role==='owner',isChef=role==='chef',isKitchen=role==='kitchen',isWaiter=role==='waiter';
+ const canStart=isOwner||isKitchen||isChef||(simple&&isWaiter);
+ const canReady=simple?(isOwner||isKitchen||isChef||isWaiter):(isOwner||isChef);
+ const canDeliver=simple?(isOwner||isKitchen||isChef||isWaiter):(isOwner||isWaiter);
+ const canCancel=simple?(isOwner||isKitchen||isChef||isWaiter):(isOwner||isChef);
 
  return <div className="kitchen">
   <div className="kitchen-head">
@@ -76,13 +88,22 @@ export default function Kitchen({local,localName}){
        <div className="order-items">{(o.order_items||[]).map((x,i)=><div className="oi" key={i}><span className="qn">{x.qty}×</span><div className="oi-tx"><span>{x.name}</span>{(x.removed||[]).length>0&&<div className="oi-removed">{x.removed.map(r=><span className="rm" key={r.id}>SIN {r.name}</span>)}</div>}</div></div>)}</div>
        {o.note&&<div className="order-note">Nota: {o.note}</div>}
        <div className="order-actions">
-        <button className="pri" onClick={()=>go(o.id,NEXT[k][0])}>{NEXT[k][1]}</button>
+        {k==='new'&&(canStart
+          ?<button className="pri" onClick={()=>go(o.id,'preparing')}>Empezar</button>
+          :<span className="k-wait">Esperando al mozo</span>)}
+         {k==='preparing'&&(canReady
+          ?<button className="pri" onClick={()=>go(o.id,'ready')}>{simple?'Marcar listo':'Aprobar listo'}</button>
+          :<span className="k-wait">Esperando al jefe de cocina</span>)}
+         {k==='ready'&&(canDeliver
+          ?<button className="pri" onClick={()=>go(o.id,'delivered')}>Entregado</button>
+          :<span className="k-wait">Esperando al mozo</span>)}
         <button className={printed[o.id]?'ok':''} onClick={()=>print(o)}>{printed[o.id]?'Impreso ✓':'Imprimir'}</button>
-        <button className="danger" onClick={()=>confirm('¿Anular este pedido?')&&go(o.id,'cancelled')}>Anular</button>
+        {canCancel&&<button className="danger" onClick={()=>cancelOrder(o)}>Anular</button>}
        </div>
       </div>})}
      {!l.length&&<div className="kempty">Sin pedidos</div>}
     </section>})}
   </div>
+  <Confirm {...cf.dialog}/>
  </div>;
 }

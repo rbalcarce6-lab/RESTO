@@ -1,8 +1,10 @@
 import {useEffect,useState} from 'react';
+import {Link} from 'react-router-dom';
 import {sb} from './supabase.js';
 import Kitchen from './Kitchen.jsx';
 import Tables from './Tables.jsx';
 import Owner from './Owner.jsx';
+import PinGate from './PinGate.jsx';
 import {photo} from './photo.js';
 
 const AUTH_ERR={
@@ -15,12 +17,14 @@ const AUTH_ERR={
 const CREATE_ERR={
  slug_en_uso:'Ese identificador ya está en uso. Probá con otro.',
  slug_invalido:'El identificador debe tener entre 3 y 40 caracteres: minúsculas, números y guiones.',
- nombre_invalido:'Escribí un nombre de local válido.'
+ nombre_invalido:'Escribí un nombre de local válido.',
+ flujo_invalido:'Elegí un flujo de cocina válido.'
 };
-const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',waiter:'Mozo'};
+const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',chef:'Jefe de cocina',waiter:'Mozo'};
+const FLOWS={simple:'Simple',chef:'Con jefe de cocina',strict:'Estricto'};
 const errMsg=e=>AUTH_ERR[e.message]||CREATE_ERR[e.message]||e.message;
 const tabFor=role=>role==='cashier'?'t':'k';
-const tabsFor=role=>role==='owner'?['k','t','o']:role==='cashier'?['t']:role==='kitchen'?['k']:['k','t'];
+const tabsFor=role=>role==='owner'?['k','t','o']:role==='cashier'?['t']:(role==='kitchen'||role==='chef')?['k']:['k','t'];
 
 const AuthShell=({title,subtitle,children})=><div className="auth"><div className="auth-card">
  <span className="overline">Pedidos QR</span>
@@ -31,10 +35,10 @@ const AuthShell=({title,subtitle,children})=><div className="auth"><div classNam
 
 export default function Staff(){
  const [user,setUser]=useState(undefined),[mem,setMem]=useState(undefined),[mems,setMems]=useState([]);
- const [tab,setTab]=useState('k'),[err,setErr]=useState(''),[notice,setNotice]=useState('');
+ const [tab,setTab]=useState('k'),[ownerOk,setOwnerOk]=useState(false),[err,setErr]=useState(''),[notice,setNotice]=useState('');
  const [newLocal,setNewLocal]=useState(false);
  const [recovery,setRecovery]=useState(false),[np,setNp]=useState(''),[np2,setNp2]=useState('');
- const [f,setF]=useState({e:'',p:'',n:'',s:'',t:10});
+ const [f,setF]=useState({e:'',p:'',n:'',s:'',t:10,mode:'simple'});
  const set=k=>e=>setF({...f,[k]:e.target.value});
 
  useEffect(()=>{
@@ -47,7 +51,7 @@ export default function Staff(){
 
  const loadMem=async prefer=>{
   setMem(undefined);
-  const {data,error}=await sb.from('staff').select('local_id,role,locals(name,slug,logo_path)').order('role');
+  const {data,error}=await sb.from('staff').select('local_id,role,locals(name,slug,logo_path,kitchen_mode)').order('role');
   if(error){setErr(errMsg(error));setMem(null);return}
   const rows=data||[];setMems(rows);
   const m=rows.find(x=>x.local_id===prefer)||rows.find(x=>x.role==='owner')||rows[0]||null;
@@ -66,7 +70,7 @@ export default function Staff(){
  };
  const create=async()=>{
   setErr('');
-  const {data,error}=await sb.rpc('create_local',{p_name:f.n,p_slug:f.s.trim().toLowerCase(),p_tables:+f.t});
+  const {data,error}=await sb.rpc('create_local',{p_name:f.n,p_slug:f.s.trim().toLowerCase(),p_tables:+f.t,p_kitchen_mode:f.mode});
   if(error)return setErr(errMsg(error));
   setNewLocal(false);
   await loadMem(data);
@@ -103,6 +107,8 @@ export default function Staff(){
    {err&&<p className="err">{err}</p>}{notice&&<p className="mu">{notice}</p>}
    <div className="row"><button className="pri" onClick={()=>auth(false)}>Ingresar</button><button onClick={()=>auth(true)}>Crear cuenta</button></div>
    <button className="ghost" onClick={forgot}>Olvidé mi contraseña</button>
+   <div className="auth-sep"><span>¿Tenés un restaurante?</span></div>
+   <Link className="auth-alt" to="/registro">Registrar mi restaurante</Link>
   </div>
  </AuthShell>;
 
@@ -112,12 +118,19 @@ export default function Staff(){
    <input placeholder="Nombre del local" value={f.n} onChange={set('n')}/>
    <input placeholder="Identificador (ej: mi-resto)" value={f.s} onChange={set('s')}/>
    <input type="number" min="1" max="200" placeholder="Cantidad de mesas" value={f.t} onChange={set('t')}/>
+   <label className="field"><span>Flujo de cocina</span>
+    <select value={f.mode} onChange={set('mode')}>
+     <option value="simple">Simple: cocina marca listo y el mozo entrega</option>
+     <option value="chef">Con jefe de cocina: el jefe aprueba “Listo”</option>
+     <option value="strict">Estricto: caja/dueño aprueba el pedido antes de cocina</option>
+    </select>
+   </label>
    {err&&<p className="err">{err}</p>}
    <button className="big" onClick={create}>Crear local</button>
   </div>
  </AuthShell>;
 
- const k=['owner','kitchen','waiter'].includes(mem.role),t=['owner','cashier','waiter'].includes(mem.role),o=mem.role==='owner';
+ const k=['owner','kitchen','chef','waiter'].includes(mem.role),t=['owner','cashier','waiter'].includes(mem.role),o=mem.role==='owner';
  const currentName=mem.locals?.name||'Mi local';
  return <div className="app">
   <header className="topbar">
@@ -126,33 +139,40 @@ export default function Staff(){
     <div className="brand-copy"><strong>Pedidos QR</strong><span>{currentName} · {ROLES[mem.role]||mem.role}</span></div>
    </div>
    <nav className="tabs" aria-label="Secciones">
-    {k&&<button className={tab==='k'?'on':''} onClick={()=>setTab('k')}>Cocina</button>}
-    {t&&<button className={tab==='t'?'on':''} onClick={()=>setTab('t')}>Mesas y caja</button>}
+    {k&&<button className={tab==='k'?'on':''} onClick={()=>{setTab('k');setOwnerOk(false)}}>Cocina</button>}
+    {t&&<button className={tab==='t'?'on':''} onClick={()=>{setTab('t');setOwnerOk(false)}}>Mesas y caja</button>}
     {o&&<button className={tab==='o'?'on':''} onClick={()=>setTab('o')}>Dueño</button>}
    </nav>
    <div className="top-actions">
-    {mems.length>1&&<select className="local-select" aria-label="Local" value={mem.local_id} onChange={e=>{const m=mems.find(x=>x.local_id===e.target.value);if(m){setMem(m);setTab(prev=>tabsFor(m.role).includes(prev)?prev:tabFor(m.role))}}}>
-     {mems.map(m=><option key={m.local_id} value={m.local_id}>{m.locals?.name||'Local'} · {m.role}</option>)}
+    {mems.length>1&&<select className="local-select" aria-label="Local" value={mem.local_id} onChange={e=>{const m=mems.find(x=>x.local_id===e.target.value);if(m){setMem(m);setOwnerOk(false);setTab(prev=>tabsFor(m.role).includes(prev)?prev:tabFor(m.role))}}}>
+     {mems.map(m=><option key={m.local_id} value={m.local_id}>{m.locals?.name||'Local'} · {ROLES[m.role]||m.role}</option>)}
     </select>}
-    {o&&<button className="ghost" onClick={()=>{setF({...f,n:'',s:'',t:10});setNewLocal(true);setErr('')}}>+ Local</button>}
+    {o&&(tab!=='o'||ownerOk)&&<button className="ghost" onClick={()=>{setF({...f,n:'',s:'',t:10,mode:'simple'});setNewLocal(true);setErr('')}}>+ Local</button>}
     <button className="ghost" onClick={()=>sb.auth.signOut()}>Salir</button>
    </div>
   </header>
   <main className="pad">
-   {newLocal&&<div className="card">
+   {newLocal&&(tab!=='o'||ownerOk)&&<div className="card">
     <span className="overline">Nueva sucursal</span>
     <h2 style={{margin:'2px 0 12px'}}>Nuevo local</h2>
     <div className="stack" style={{marginTop:0}}>
      <input placeholder="Nombre del local" value={f.n} onChange={set('n')}/>
      <input placeholder="Identificador (ej: sucursal-centro)" value={f.s} onChange={set('s')}/>
      <input type="number" min="1" max="200" placeholder="Cantidad de mesas" value={f.t} onChange={set('t')}/>
+     <label className="field"><span>Flujo de cocina</span>
+      <select value={f.mode} onChange={set('mode')}>
+       <option value="simple">Simple: cocina marca listo y el mozo entrega</option>
+       <option value="chef">Con jefe de cocina: el jefe aprueba “Listo”</option>
+       <option value="strict">Estricto: caja/dueño aprueba el pedido antes de cocina</option>
+      </select>
+     </label>
      <div className="row"><button className="pri" onClick={create}>Crear local</button><button className="ghost" onClick={()=>setNewLocal(false)}>Cancelar</button></div>
     </div>
    </div>}
    {err&&<p className="err">{err}</p>}{notice&&<p className="mu">{notice}</p>}
-   {tab==='k'&&k&&<Kitchen local={mem.local_id} localName={mem.locals?.name}/>}
+   {tab==='k'&&k&&<Kitchen local={mem.local_id} localName={mem.locals?.name} role={mem.role}/>}
    {tab==='t'&&t&&<Tables local={mem.local_id} role={mem.role}/>}
-   {tab==='o'&&o&&<Owner local={mem.local_id} me={user.id}/>}
+   {tab==='o'&&o&&<PinGate key={mem.local_id} user={user} onUnlockChange={setOwnerOk}><Owner local={mem.local_id} me={user.id}/></PinGate>}
   </main>
  </div>;
 }

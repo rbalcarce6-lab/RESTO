@@ -36,17 +36,23 @@ Sistema de pedidos por QR para restaurantes, bares y locales de comida rápida. 
 - Limpieza automática de sesiones abandonadas (+12 h, sin pedidos activos y sin saldo).
 
 ### Dueño (`/staff` → Dueño)
+- La pestaña Dueño está protegida con un **PIN de 4 a 6 números**: se pide al abrirla, al volver desde otra pestaña y al recargar; se bloquea 60 s después de 5 intentos fallidos. Se crea la primera vez que entrás y se cambia desde **Dueño → Seguridad** (o se restablece con la contraseña de la cuenta desde “Olvidé mi PIN”).
 - Ventas del día: pedidos, cobrado y platos más vendidos.
-- Nombre, color de marca, logo, zona horaria y activación de cobros online.
-- Alta, edición y baja de platos: precio, stock, categoría, descripción, ingredientes, alérgenos, foto y disponibilidad.
+- Reseñas de los clientes con promedio y comentarios.
+- Nombre, color de marca, logo, zona horaria, idiomas de la carta, flujo de cocina y activación de cobros online.
+- Alta, edición y baja de platos: precio, stock, categoría, descripción, ingredientes, alérgenos, foto, disponibilidad y traducciones. La lista se agrupa por categoría y tiene buscador y filtros.
 - Alta de mesas.
 - Gestión de personal por email y rol.
+- Cambio de PIN del dueño.
 
 ### Personal y seguridad
 - Login con Supabase Auth, recuperación de contraseña y selector de local si el usuario tiene varias sucursales.
-- Roles: `owner`, `cashier`, `kitchen`, `waiter`.
+- Registro público de nuevos restaurantes en `/registro`: crean su cuenta, eligen nombre, identificador, mesas y flujo de cocina, y entran directo a su panel como dueños.
+- Roles: `owner`, `cashier`, `kitchen`, `chef`, `waiter`.
+- Flujos de cocina por local: `simple`, `chef` y `strict`.
 - RLS: el personal solo ve datos de su local; los clientes anónimos no leen tablas directamente.
 - Funciones `security definer` para toda la lógica sensible.
+- PIN del dueño guardado con hash bcrypt (pgcrypto) en `owner_pins`, sin acceso directo para `anon` ni `authenticated`; se verifica solo por RPC y el restablecimiento exige la contraseña de la cuenta validada en el servidor.
 - Token UUID de sesión de mesa para el cliente.
 - Stock validado y descontado en la base.
 - Storage con políticas por local para las fotos.
@@ -65,6 +71,10 @@ En **SQL Editor**, ejecutá en este orden:
 2. `supabase/migrations/002_product_ready.sql`
 3. `supabase/migrations/003_payments.sql`
 4. `supabase/migrations/004_ingredients.sql`
+5. `supabase/migrations/005_i18n.sql`
+6. `supabase/migrations/006_reviews.sql`
+7. `supabase/migrations/007_kitchen_flow.sql`
+8. `supabase/migrations/008_owner_pin.sql`
 
 La migración 002 agrega las columnas y funciones que usa el panel del dueño, los llamados al mozo, las fotos y las métricas. También crea el bucket público `menu-photos` y sus políticas.
 
@@ -72,7 +82,11 @@ La migración 003 agrega los cobros online con Mercado Pago, el campo de moneda 
 
 La migración 004 agrega los ingredientes removibles por plato: el dueño los carga desde **Dueño → Menú → Ingredientes**, el cliente destilda lo que no quiere y la cocina ve los cambios en rojo. También guarda una copia de las modificaciones en cada pedido.
 
-> Si vas a crear otra instancia desde cero, ejecutá siempre 001, 002, 003 y 004, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
+La migración 005 agrega las traducciones del menú (inglés, francés e italiano) para platos y categorías. La 006 agrega las reseñas de los clientes (una por mesa/sesión, solo con la cuenta saldada). La 007 agrega el flujo de cocina configurable (`simple`, `chef`, `strict`) y el rol `chef`.
+
+La migración 008 agrega el PIN del dueño: tabla `owner_pins` con hash bcrypt, bloqueo temporal tras 5 intentos fallidos y RPCs `owner_pin_state`, `create_owner_pin`, `verify_owner_pin`, `change_owner_pin` y `reset_owner_pin` (esta última valida la contraseña de la cuenta en el servidor).
+
+> Si vas a crear otra instancia desde cero, ejecutá siempre 001 a 008, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
 
 ### 3. Configurar Auth
 En **Authentication > Providers > Email**:
@@ -81,7 +95,7 @@ En **Authentication > Providers > Email**:
 
 En **Authentication > URL Configuration**:
 - Site URL: `http://localhost:5173` en desarrollo y tu dominio en producción.
-- Redirect URLs: agregá `http://localhost:5173/staff` y `https://TU-DOMINIO/staff` (necesario para “Olvidé mi contraseña”).
+- Redirect URLs: agregá `http://localhost:5173/staff` y `https://TU-DOMINIO/staff` (necesario para “Olvidé mi contraseña”), y `http://localhost:5173/registro` / `https://TU-DOMINIO/registro` para la confirmación de email del registro de restaurantes.
 
 ### 4. Variables de entorno
 Copiá `.env.example` a `.env` y completá:
@@ -109,13 +123,15 @@ npm run dev
 ```
 
 ### 6. Primer local
-1. Abrí `/staff`.
-2. Creá tu cuenta e iniciá sesión.
-3. Creá el local con nombre, identificador (ej: `mi-resto`) y cantidad de mesas.
-4. Entrá a **Dueño** y cargá los platos, precios, fotos, categorías e ingredientes.
+1. Abrí la portada y tocá **Registrar mi restaurante** (o entrá directo a `/registro`).
+2. Creá tu cuenta y después completá los datos del local: nombre, identificador (ej: `mi-resto`), cantidad de mesas y flujo de cocina. El identificador se propone solo a partir del nombre.
+3. Entrá al panel. La primera vez que abras **Dueño** te va a pedir crear tu **PIN de dueño** (4 a 6 números).
+4. En **Dueño** cargá los platos, precios, fotos, categorías e ingredientes.
 5. Entrá a **Mesas y caja**, abrí una mesa y tocá **QR**.
 6. Escaneá el QR con el celular y probá un pedido.
 7. Mirá la pantalla de **Cocina** y confirmá el cobro desde **Mesas y caja**.
+
+Si un miembro del equipo ya fue agregado con su email, puede crear su cuenta desde `/staff` (botón **Crear cuenta**) e ingresar; no necesita crear un local.
 
 También podés cargar platos por SQL:
 
@@ -197,7 +213,7 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 ## Despliegue
 
 ### Supabase
-- Ejecutá las migraciones 001, 002, 003 y 004.
+- Ejecutá las migraciones 001 a 008.
 - Desplegá `mp-create-checkout` y `mp-webhook`.
 - Configurá `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `SITE_URL` y, si corresponde, `MP_SANDBOX`.
 - El webhook debe quedar sin verificación JWT; `supabase/config.toml` ya lo configura.
@@ -230,14 +246,18 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 - La confirmación es idempotente: los reintentos del webhook no duplican cobros.
 - Si se agrega un pedido o se anula, los cobros pendientes anteriores se invalidan automáticamente.
 - Caja puede confirmar un pago manual o anular un pendiente; el mozo no puede hacerlo.
+- El PIN del dueño se guarda como hash bcrypt en `owner_pins` (tabla sin permisos para `anon` ni `authenticated`); la verificación y el cambio pasan por RPCs `security definer`. Tras 5 intentos fallidos se bloquea 60 s. El restablecimiento con “Olvidé mi PIN” valida la contraseña de la cuenta contra `auth.users` en el servidor, no solo en el navegador.
+- El registro público (`/registro`) usa `create_local`, que exige usuario autenticado y lo asigna como `owner` del local nuevo; los identificadores son únicos y validados.
 
 ---
 
 ## Checklist antes de ofrecerlo a un cliente
 
 ### Funcional
-- [ ] Ejecutar 001, 002, 003 y 004 en un Supabase limpio.
+- [ ] Ejecutar 001 a 008 en un Supabase limpio.
 - [ ] Crear cuenta, confirmar email y recuperar contraseña.
+- [ ] Probar el registro público en `/registro` y la creación del local.
+- [ ] Configurar el PIN del dueño, verificar que se pida al abrir Dueño, cambiar el PIN y restablecerlo con la contraseña.
 - [ ] Crear local y cargar al menos 10 platos con fotos.
 - [ ] Abrir mesa, escanear QR desde dos celulares y pedir.
 - [ ] Ver el pedido en Cocina y avanzar todos los estados.
@@ -264,6 +284,8 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 - [ ] Intentar modificar precios desde el cliente.
 - [ ] Intentar subir una foto a la carpeta de otro local.
 - [ ] Intentar ejecutar funciones de personal sin login.
+- [ ] Confirmar que `anon` no puede leer `owner_pins` ni ejecutar las RPCs del PIN.
+- [ ] Probar 5 intentos fallidos de PIN y verificar el bloqueo temporal.
 - [ ] Confirmar que `anon` y `authenticated` no pueden ejecutar `attach_checkout` ni `reconcile_mp_payment`.
 - [ ] Probar un webhook con firma inválida (debe responder 401).
 - [ ] Revisar que la `service_role` no esté en el frontend.
@@ -301,5 +323,7 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 - Se probaron: creación de local, apertura de mesa, menú, pedido idempotente, stock, llamado al mozo, pago manual, cobro, métricas, alta/baja de personal, cierre de mesa, expiración de sesiones, políticas RLS y subida de fotos.
 - Para pagos online se probaron: reutilización de un pendiente, permiso exclusivo de `service_role`, link de checkout, confirmación idempotente, no degradar un pago ya cobrado, reembolso, invalidación automática de pendientes al agregar/cancelar pedidos, anulación desde caja y rechazo de pagos online deshabilitados.
 - Las Edge Functions se validaron a nivel de sintaxis/empaquetado con esbuild, pero no se ejecutaron contra Mercado Pago real.
+- La migración 008 (PIN del dueño) se probó en el Supabase real dentro de transacciones con rollback: creación, formato inválido, PIN duplicado, cambio, bloqueo a los 5 intentos, bloqueo vencido, restablecimiento con contraseña correcta/incorrecta, usuario sin rol `owner` y bloqueo de acceso para `anon`. En el navegador se verificó todo el flujo (crear PIN, verificar, cambio, bloqueo, “Olvidé mi PIN”, bloqueo al salir de Dueño y al recargar) con un usuario y local de prueba que se borraron al terminar.
+- El registro público (`/registro`) se verificó de punta a punta en el navegador: validaciones, generación automática del identificador, identificador duplicado, creación del local y acceso al panel con un usuario de prueba eliminado después.
 
 > Importante: la prueba SQL se hizo contra PostgreSQL con stubs y la integración de Mercado Pago no se probó end-to-end. Antes de venderlo, completá el checklist anterior en un Supabase de staging y hacé una compra de sandbox real.
