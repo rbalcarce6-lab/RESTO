@@ -33,7 +33,7 @@ function useDismiss(ref,onClose,active,restoreRef){
  },[ref,onClose,active,restoreRef]);
 }
 
-export function CustomSelect({value,onChange,options,ariaLabel='Elegir opción'}){
+export function CustomSelect({value,onChange,options,ariaLabel='Elegir opción',className=''}){
  const [open,setOpen]=useState(false);
  const [active,setActive]=useState(-1);
  const wrapRef=useRef(null),btnRef=useRef(null),listRef=useRef(null);
@@ -85,7 +85,7 @@ export function CustomSelect({value,onChange,options,ariaLabel='Elegir opción'}
   else if(e.key==='Tab'){close()}
  };
 
- return <div className={cx('pick',open&&'is-open')} ref={wrapRef}>
+ return <div className={cx('pick',className,open&&'is-open')} ref={wrapRef}>
   <button type="button" ref={btnRef} className="pick-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={()=>{if(open)close();else openAt(selectedIdx)}} onKeyDown={onTriggerKey}>
    <span className="pick-val">{selected?.label}</span>
    <ChevronIcon/>

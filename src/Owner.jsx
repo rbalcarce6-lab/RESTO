@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,useCallback} from 'react';
 import {sb} from './supabase.js';
 import {photo} from './photo.js';
 import {useConfirm,Confirm} from './Confirm.jsx';
+import {CustomSelect} from './Pickers.jsx';
 const money=c=>'$ '+(c/100).toLocaleString('es-AR');
 const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',chef:'Jefe de cocina',waiter:'Mozo'};
 const FLOWS={
@@ -9,6 +10,8 @@ const FLOWS={
  chef:{label:'Con jefe de cocina',help:'Los cocineros preparan; el jefe de cocina (o el dueño) aprueba “Listo”. El mozo confirma la entrega.'},
  strict:{label:'Estricto',help:'Caja o dueño aprueba cada pedido antes de que entre a cocina. Después el jefe de cocina aprueba “Listo” y el mozo confirma la entrega.'}
 };
+const FLOW_OPTS=Object.entries(FLOWS).map(([value,v])=>({value,label:v.label}));
+const ROLE_OPTS=Object.entries(ROLES).map(([value,label])=>({value,label}));
 const ERR={
  usuario_no_registrado:'Esa persona todavía no creó su cuenta en /staff (botón Crear cuenta).',
  no_podes_quitarte:'No podés quitarte a vos mismo.',
@@ -307,11 +310,9 @@ export default function Owner({local,me}){
      </div>
      <p className="mu" style={{margin:'6px 0 0'}}>El español siempre está disponible. Si un plato no tiene traducción, se muestra en español.</p>
     </div>
-    <label className="field"><span>Flujo de cocina</span>
-     <select value={brand.kitchen_mode||'simple'} onChange={e=>saveBrand({kitchen_mode:e.target.value})}>
-      {Object.entries(FLOWS).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}
-     </select>
-    </label>
+    <div className="field"><span>Flujo de cocina</span>
+     <CustomSelect value={brand.kitchen_mode||'simple'} onChange={v=>saveBrand({kitchen_mode:v})} options={FLOW_OPTS} ariaLabel="Flujo de cocina" />
+    </div>
     <p className="mu" style={{margin:'-4px 0 0'}}>{FLOWS[brand.kitchen_mode||'simple']?.help} Podés cambiarlo cuando quieras.</p>
     <div className="logo-row">
      {brand.logo_path?<img className="logo-preview" src={photo(brand.logo_path)} alt=""/>:<span className="thumb-empty">Sin logo</span>}
@@ -421,9 +422,7 @@ export default function Owner({local,me}){
   </div>
   <div className="card add-staff">
    <input placeholder="Email de la persona" value={st.e} onChange={e=>setSt({...st,e:e.target.value})}/>
-   <select value={st.r} onChange={e=>setSt({...st,r:e.target.value})}>
-    {Object.entries(ROLES).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-   </select>
+   <CustomSelect value={st.r} onChange={v=>setSt(prev=>({...prev,r:v}))} options={ROLE_OPTS} ariaLabel="Rol de la persona" />
    <button className="pri" onClick={addStaff}>Agregar al personal</button>
   </div>
 

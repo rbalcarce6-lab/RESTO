@@ -7,6 +7,7 @@ import Caja from './Caja.jsx';
 import Owner from './Owner.jsx';
 import PinGate from './PinGate.jsx';
 import {photo} from './photo.js';
+import {CustomSelect} from './Pickers.jsx';
 
 const AUTH_ERR={
  'Invalid login credentials':'Email o contraseña incorrectos.',
@@ -23,6 +24,11 @@ const CREATE_ERR={
 };
 const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',chef:'Jefe de cocina',waiter:'Mozo'};
 const FLOWS={simple:'Simple',chef:'Con jefe de cocina',strict:'Estricto'};
+const FLOW_OPTS=[
+ {value:'simple',label:'Simple: cocina marca listo y el mozo entrega'},
+ {value:'chef',label:'Con jefe de cocina: el jefe aprueba “Listo”'},
+ {value:'strict',label:'Estricto: caja/dueño aprueba el pedido antes de cocina'}
+];
 const errMsg=e=>AUTH_ERR[e.message]||CREATE_ERR[e.message]||e.message;
 const tabFor=role=>role==='cashier'?'t':'k';
 const tabsFor=role=>role==='owner'?['k','t','c','o']:role==='cashier'?['t','c']:(role==='kitchen'||role==='chef')?['k']:['k','t'];
@@ -119,13 +125,9 @@ export default function Staff(){
    <input placeholder="Nombre del local" value={f.n} onChange={set('n')}/>
    <input placeholder="Identificador (ej: mi-resto)" value={f.s} onChange={set('s')}/>
    <input type="number" min="1" max="200" placeholder="Cantidad de mesas" value={f.t} onChange={set('t')}/>
-   <label className="field"><span>Flujo de cocina</span>
-    <select value={f.mode} onChange={set('mode')}>
-     <option value="simple">Simple: cocina marca listo y el mozo entrega</option>
-     <option value="chef">Con jefe de cocina: el jefe aprueba “Listo”</option>
-     <option value="strict">Estricto: caja/dueño aprueba el pedido antes de cocina</option>
-    </select>
-   </label>
+   <div className="field"><span>Flujo de cocina</span>
+    <CustomSelect value={f.mode} onChange={v=>setF(prev=>({...prev,mode:v}))} options={FLOW_OPTS} ariaLabel="Flujo de cocina" />
+   </div>
    {err&&<p className="err">{err}</p>}
    <button className="big" onClick={create}>Crear local</button>
   </div>
@@ -146,9 +148,9 @@ export default function Staff(){
     {o&&<button className={tab==='o'?'on':''} onClick={()=>setTab('o')}>Dueño</button>}
    </nav>
    <div className="top-actions">
-    {mems.length>1&&<select className="local-select" aria-label="Local" value={mem.local_id} onChange={e=>{const m=mems.find(x=>x.local_id===e.target.value);if(m){setMem(m);setOwnerOk(false);setTab(prev=>tabsFor(m.role).includes(prev)?prev:tabFor(m.role))}}}>
-     {mems.map(m=><option key={m.local_id} value={m.local_id}>{m.locals?.name||'Local'} · {ROLES[m.role]||m.role}</option>)}
-    </select>}
+    {mems.length>1&&<CustomSelect className="local-pick" ariaLabel="Local" value={mem.local_id}
+     options={mems.map(m=>({value:m.local_id,label:`${m.locals?.name||'Local'} · ${ROLES[m.role]||m.role}`}))}
+     onChange={id=>{const m=mems.find(x=>x.local_id===id);if(m){setMem(m);setOwnerOk(false);setTab(prev=>tabsFor(m.role).includes(prev)?prev:tabFor(m.role))}}}/>}
     {o&&(tab!=='o'||ownerOk)&&<button className="ghost" onClick={()=>{setF({...f,n:'',s:'',t:10,mode:'simple'});setNewLocal(true);setErr('')}}>+ Local</button>}
     <button className="ghost" onClick={()=>sb.auth.signOut()}>Salir</button>
    </div>
@@ -161,13 +163,9 @@ export default function Staff(){
      <input placeholder="Nombre del local" value={f.n} onChange={set('n')}/>
      <input placeholder="Identificador (ej: sucursal-centro)" value={f.s} onChange={set('s')}/>
      <input type="number" min="1" max="200" placeholder="Cantidad de mesas" value={f.t} onChange={set('t')}/>
-     <label className="field"><span>Flujo de cocina</span>
-      <select value={f.mode} onChange={set('mode')}>
-       <option value="simple">Simple: cocina marca listo y el mozo entrega</option>
-       <option value="chef">Con jefe de cocina: el jefe aprueba “Listo”</option>
-       <option value="strict">Estricto: caja/dueño aprueba el pedido antes de cocina</option>
-      </select>
-     </label>
+     <div className="field"><span>Flujo de cocina</span>
+      <CustomSelect value={f.mode} onChange={v=>setF(prev=>({...prev,mode:v}))} options={FLOW_OPTS} ariaLabel="Flujo de cocina" />
+     </div>
      <div className="row"><button className="pri" onClick={create}>Crear local</button><button className="ghost" onClick={()=>setNewLocal(false)}>Cancelar</button></div>
     </div>
    </div>}
