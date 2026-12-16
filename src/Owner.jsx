@@ -19,7 +19,13 @@ const ERR={
  staff_inexistente:'Esa persona ya no pertenece al local.',
  rol_invalido:'Ese rol no es válido.',
  no_autorizado:'No tenés permiso para hacer esa acción.',
- local_inexistente:'El local no existe.'
+ local_inexistente:'El local no existe.',
+ usuario_invalido:'El usuario debe tener entre 3 y 24 caracteres: minúsculas, números, puntos, guiones o guion bajo (sin espacios ni ñ).',
+ usuario_en_uso:'Ese usuario ya está en uso. Probá con otro.',
+ nombre_invalido:'Escribí el nombre de la persona.',
+ clave_corta:'La contraseña debe tener al menos 6 caracteres.',
+ clave_larga:'La contraseña es demasiado larga (máximo 72 caracteres).',
+ cuenta_no_administrada:'Esa cuenta se creó con email; la persona puede cambiar su clave desde “Olvidé mi contraseña”.'
 };
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const loadImg=file=>new Promise((res,rej)=>{
@@ -87,13 +93,16 @@ function CategoryPicker({value='',options,onCommit}){
 export default function Owner({local,me}){
  const cf=useConfirm();
  const [sales,setSales]=useState(null),[items,setItems]=useState([]),[staff,setStaff]=useState([]),[nt,setNt]=useState(0),[reviews,setReviews]=useState([]);
- const [brand,setBrand]=useState(null),[err,setErr]=useState(''),[rev,setRev]=useState(0),[nw,setNw]=useState({n:'',p:''}),[st,setSt]=useState({e:'',r:'waiter'});
+ const [brand,setBrand]=useState(null),[err,setErr]=useState(''),[rev,setRev]=useState(0),[nw,setNw]=useState({n:'',p:''});
+ const [nwStaff,setNwStaff]=useState({n:'',u:'',p:'',r:'waiter'}),[mailStaff,setMailStaff]=useState({e:'',r:'waiter'}),[addByEmail,setAddByEmail]=useState(false);
+ const [staffErr,setStaffErr]=useState(''),[staffOk,setStaffOk]=useState(''),[pwFor,setPwFor]=useState(null);
  const [ing,setIng]=useState(null),[ingErr,setIngErr]=useState('');
  const [pinF,setPinF]=useState({cur:'',nw:'',nw2:''}),[pinErr,setPinErr]=useState(''),[pinOk,setPinOk]=useState(''),[pinBusy,setPinBusy]=useState(false);
  const [trl,setTrl]=useState(null),[trErr,setTrErr]=useState(''),[trLang,setTrLang]=useState('en');
  const [catTr,setCatTr]=useState(null),[catErr,setCatErr]=useState('');
  const [menuQuery,setMenuQuery]=useState(''),[menuCat,setMenuCat]=useState(ALL_CATS),[menuFocus,setMenuFocus]=useState(false);
  const fail=e=>setErr(ERR[e.message]||e.message);
+ const failStaff=e=>setStaffErr(ERR[e.message]||e.message);
  const load=useCallback(async()=>{
   const [a,b,c,d,f]=await Promise.all([
    sb.rpc('sales_today',{p_local:local}),
@@ -109,7 +118,7 @@ export default function Owner({local,me}){
   const e=await sb.from('locals').select('*').eq('id',local).single();
   if(!e.error)setBrand(e.data)},[local]);
  useEffect(()=>{load()},[load]);
- useEffect(()=>{setMenuQuery('');setMenuCat(ALL_CATS);setMenuFocus(false)},[local]);
+ useEffect(()=>{setMenuQuery('');setMenuCat(ALL_CATS);setMenuFocus(false);setStaffErr('');setStaffOk('');setPwFor(null);setAddByEmail(false)},[local]);
 
  const upd=async(id,patch)=>{
   const {error}=await sb.from('menu_items').update(patch).eq('id',id);
@@ -210,16 +219,40 @@ export default function Owner({local,me}){
  const addTable=async()=>{
   const {error}=await sb.from('tables').insert({local_id:local,number:nt+1});
   if(error)fail(error);else load()};
+ const createAccount=async()=>{
+  setStaffErr('');setStaffOk('');
+  const name=nwStaff.n.trim(),username=nwStaff.u.trim().toLowerCase().replace(/^@+/,''),pass=nwStaff.p;
+  if(!name)return setStaffErr(ERR.nombre_invalido);
+  if(!/^[a-z0-9][a-z0-9._-]{2,23}$/.test(username))return setStaffErr(ERR.usuario_invalido);
+  if(pass.length<6)return setStaffErr(ERR.clave_corta);
+  const {error}=await sb.rpc('create_staff_account',{p_local:local,p_name:name,p_username:username,p_password:pass,p_role:nwStaff.r});
+  if(error)return failStaff(error);
+  setNwStaff(prev=>({n:'',u:'',p:'',r:prev.r}));
+  setStaffOk(`Cuenta creada para ${name}. Entra en /staff con el usuario «${username}» y la contraseña que elegiste.`);
+  load()};
  const addStaff=async()=>{
-  if(!st.e.trim())return setErr('Escribe el email de la persona.');
-  const {error}=await sb.rpc('add_staff',{p_local:local,p_email:st.e.trim().toLowerCase(),p_role:st.r});
-  if(error)return fail(error);setSt({...st,e:''});setErr('');load()};
+  setStaffErr('');setStaffOk('');
+  if(!mailStaff.e.trim())return setStaffErr('Escribe el email de la persona.');
+  const {error}=await sb.rpc('add_staff',{p_local:local,p_email:mailStaff.e.trim().toLowerCase(),p_role:mailStaff.r});
+  if(error)return failStaff(error);setMailStaff(prev=>({...prev,e:''}));load()};
+ const savePw=async()=>{
+  if(!pwFor)return;
+  setStaffErr('');setStaffOk('');
+  if((pwFor.p||'').length<6)return setStaffErr(ERR.clave_corta);
+  const {error}=await sb.rpc('set_staff_password',{p_local:local,p_user:pwFor.id,p_password:pwFor.p});
+  if(error)return failStaff(error);
+  const label=pwFor.label;
+  setPwFor(null);
+  setStaffOk(`Contraseña actualizada para ${label}. Se cerraron sus sesiones abiertas.`);
+ };
  const rmStaff=async u=>{
-  const persona=staff.find(x=>x.user_id===u)?.email||'Esta persona';
-  const ok=await cf.ask({eyebrow:'Personal',title:'¿Quitar a esta persona?',message:`${persona} ya no tendrá acceso a este local.`,confirmLabel:'Quitar del personal'});
+  const persona=staff.find(x=>x.user_id===u);
+  const label=persona?.name||persona?.username||persona?.email||'Esta persona';
+  const ok=await cf.ask({eyebrow:'Personal',title:'¿Quitar a esta persona?',message:`${label} ya no tendrá acceso a este local.${persona?.managed?' Su cuenta de usuario quedará deshabilitada.':''}`,confirmLabel:'Quitar del personal'});
   if(!ok)return;
+  setStaffErr('');setStaffOk('');
   const {error}=await sb.rpc('remove_staff',{p_local:local,p_user:u});
-  if(error)fail(error);else load()};
+  if(error)failStaff(error);else{setPwFor(null);load()}};
  const setPinField=(k,v)=>setPinF(s=>({...s,[k]:String(v||'').replace(/\D/g,'').slice(0,6)}));
  const changePin=async e=>{
   if(e)e.preventDefault();
@@ -413,18 +446,58 @@ export default function Owner({local,me}){
   </div>
 
   <h2>Personal</h2>
-  <p className="mu">La persona primero debe crear su cuenta en /staff (botón "Crear cuenta"). Después la agregas aquí con su email.</p>
+  <p className="mu">Creá la cuenta de cada persona del equipo con nombre, usuario y contraseña. Entra en /staff con ese usuario, sin necesidad de email. Si alguien ya tiene su propia cuenta con email, también podés agregarla abajo.</p>
+  {staffErr&&<p className="err staff-msg" role="alert">{staffErr}</p>}
+  {staffOk&&<p className="ok-msg staff-msg" role="status">{staffOk}</p>}
   <div className="staff-list">
-   {staff.map(s=><div className="staff-row" key={s.user_id}>
-    <div><b>{s.email}</b> <span className="chip">{ROLES[s.role]}</span></div>
-    {s.user_id!==me&&<button className="ghost danger-text" onClick={()=>rmStaff(s.user_id)}>Quitar</button>}
-   </div>)}
+   {staff.map(s=>{
+    const label=s.name||(s.managed?s.username:s.email)||'Sin nombre';
+    const sub=s.managed?`Usuario: ${s.username}`:(s.name?s.email:'');
+    const open=pwFor?.id===s.user_id;
+    return <div className={`staff-row${open?' open':''}`} key={s.user_id}>
+     <div className="staff-info">
+      <b>{label}</b> <span className="chip">{ROLES[s.role]}</span>
+      {sub&&<small>{sub}</small>}
+     </div>
+     <div className="staff-actions">
+      {s.managed&&<button className="ghost" onClick={()=>{setStaffErr('');setStaffOk('');setPwFor(open?null:{id:s.user_id,label,p:''})}}>{open?'Cancelar':'Cambiar clave'}</button>}
+      {s.user_id!==me&&<button className="ghost danger-text" onClick={()=>rmStaff(s.user_id)}>Quitar</button>}
+     </div>
+     {open&&<div className="staff-pw">
+      <input type="password" autoComplete="new-password" placeholder={`Nueva contraseña para ${label}`} value={pwFor.p} onChange={e=>setPwFor(prev=>({...prev,p:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter')savePw()}}/>
+      <button className="pri" onClick={savePw}>Guardar clave</button>
+     </div>}
+    </div>;
+   })}
   </div>
-  <div className="card add-staff">
-   <input placeholder="Email de la persona" value={st.e} onChange={e=>setSt({...st,e:e.target.value})}/>
-   <CustomSelect value={st.r} onChange={v=>setSt(prev=>({...prev,r:v}))} options={ROLE_OPTS} ariaLabel="Rol de la persona" />
-   <button className="pri" onClick={addStaff}>Agregar al personal</button>
+  <div className="card staff-create">
+   <div className="staff-create-head">
+    <b>Crear cuenta de empleado</b>
+    <p className="mu">La persona inicia sesión en /staff con el usuario y la contraseña que elijas acá.</p>
+   </div>
+   <div className="staff-form-grid">
+    <label className="field"><span>Nombre</span>
+     <input placeholder="Ej: Juan" value={nwStaff.n} autoComplete="off" onChange={e=>setNwStaff({...nwStaff,n:e.target.value})}/>
+    </label>
+    <label className="field"><span>Usuario</span>
+     <input placeholder="Ej: juan" value={nwStaff.u} autoComplete="off" autoCapitalize="none" spellCheck="false" onChange={e=>setNwStaff({...nwStaff,u:e.target.value})}/>
+    </label>
+    <label className="field"><span>Contraseña</span>
+     <input type="password" placeholder="Mínimo 6 caracteres" value={nwStaff.p} autoComplete="new-password" onChange={e=>setNwStaff({...nwStaff,p:e.target.value})}/>
+    </label>
+    <div className="field"><span>Rol</span>
+     <CustomSelect value={nwStaff.r} onChange={v=>setNwStaff(prev=>({...prev,r:v}))} options={ROLE_OPTS} ariaLabel="Rol de la persona" />
+    </div>
+   </div>
+   <div className="row"><button className="pri" onClick={createAccount}>Crear cuenta</button></div>
+   <p className="mu staff-help">Usuario: de 3 a 24 caracteres, en minúsculas, sin espacios (letras, números, punto, guion o guion bajo). Anotá la contraseña y pasásela a la persona.</p>
   </div>
+  <button className="ghost staff-toggle" onClick={()=>{setAddByEmail(v=>!v);setStaffErr('');setStaffOk('')}}>{addByEmail?'Ocultar alta por email':'¿Ya tiene cuenta con su email? Agregar por email'}</button>
+  {addByEmail&&<div className="card add-staff">
+   <input type="email" placeholder="Email de la persona" value={mailStaff.e} onChange={e=>setMailStaff({...mailStaff,e:e.target.value})}/>
+   <CustomSelect value={mailStaff.r} onChange={v=>setMailStaff(prev=>({...prev,r:v}))} options={ROLE_OPTS} ariaLabel="Rol de la persona" />
+   <button className="pri" onClick={addStaff}>Agregar por email</button>
+  </div>}
 
   <h2>Seguridad</h2>
   <p className="mu" style={{margin:'0 0 12px'}}>El PIN se pide cada vez que abrís la pestaña Dueño. Son de 4 a 6 números y se guarda de forma segura. Si lo olvidás, podés restablecerlo desde la pantalla de bloqueo con la contraseña de tu cuenta.</p>

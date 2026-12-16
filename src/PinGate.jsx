@@ -5,6 +5,10 @@ const LOCK_ICON=<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
 const onlyDigits=v=>String(v||'').replace(/\D/g,'').slice(0,6);
 const validPin=v=>/^\d{4,6}$/.test(v);
+const accountLabel=email=>{
+ const e=String(email||'');
+ return e.endsWith('@staff.irnnova.store')?`Usuario: ${e.split('@')[0]}`:`Cuenta: ${e}`;
+};
 
 const rpcMsg=e=>{
  const m=e?.message||'';
@@ -149,7 +153,7 @@ export default function OwnerGate({user,children,onUnlockChange=()=>{}}){
    <h1>{title}</h1>
    {sub&&<p className="mu pin-sub">{sub}</p>}
    {body}
-   {user?.email&&phase!=='error'&&<p className="mu pin-user">Cuenta: {user.email}</p>}
+   {user?.email&&phase!=='error'&&<p className="mu pin-user">{accountLabel(user.email)}</p>}
   </div>
  </div>;
 }

@@ -9,8 +9,9 @@ import PinGate from './PinGate.jsx';
 import {photo} from './photo.js';
 import {CustomSelect} from './Pickers.jsx';
 
+const STAFF_DOMAIN='@staff.irnnova.store';
 const AUTH_ERR={
- 'Invalid login credentials':'Email o contraseña incorrectos.',
+ 'Invalid login credentials':'Usuario/email o contraseña incorrectos.',
  'Email not confirmed':'Tenés que confirmar tu email antes de ingresar.',
  'User already registered':'Ese email ya tiene una cuenta. Probá ingresar.',
  'Password should be at least 6 characters':'La contraseña debe tener al menos 6 caracteres.',
@@ -69,9 +70,12 @@ export default function Staff(){
 
  const auth=async up=>{
   setErr('');setNotice('');
+  const raw=f.e.trim();
+  if(up&&!raw.includes('@'))return setErr('Para crear tu propia cuenta escribí un email. Si sos empleado, el dueño te crea el usuario y la contraseña.');
+  const email=raw.includes('@')?raw:raw.toLowerCase()+STAFF_DOMAIN;
   const r=up
-   ?await sb.auth.signUp({email:f.e,password:f.p})
-   :await sb.auth.signInWithPassword({email:f.e,password:f.p});
+   ?await sb.auth.signUp({email,password:f.p})
+   :await sb.auth.signInWithPassword({email,password:f.p});
   if(r.error)return setErr(errMsg(r.error));
   if(up&&!r.data.session)setNotice('Cuenta creada. Revisá tu email para confirmarla y después ingresá.');
  };
@@ -84,8 +88,10 @@ export default function Staff(){
  };
  const forgot=async()=>{
   setErr('');setNotice('');
-  if(!f.e.trim())return setErr('Escribí tu email para enviarte el enlace.');
-  const {error}=await sb.auth.resetPasswordForEmail(f.e.trim(),{redirectTo:location.origin+'/staff'});
+  const raw=f.e.trim();
+  if(!raw)return setErr('Escribí tu email para enviarte el enlace.');
+  if(!raw.includes('@'))return setErr('Las cuentas creadas por el dueño no usan email. Pedile al dueño que te restablezca la contraseña.');
+  const {error}=await sb.auth.resetPasswordForEmail(raw,{redirectTo:location.origin+'/staff'});
   if(error)return setErr(errMsg(error));
   setNotice('Te enviamos un email para restablecer la contraseña. Revisá también spam.');
  };
@@ -109,8 +115,9 @@ export default function Staff(){
  </AuthShell>;
  if(!user)return <AuthShell title="Personal" subtitle="Ingresá para administrar tu local.">
   <div className="stack">
-   <input type="email" autoComplete="email" placeholder="Email" value={f.e} onChange={set('e')}/>
+   <input type="text" autoComplete="username" autoCapitalize="none" spellCheck="false" placeholder="Usuario o email" value={f.e} onChange={set('e')}/>
    <input type="password" autoComplete="current-password" placeholder="Contraseña" value={f.p} onChange={set('p')}/>
+   <p className="mu login-hint">Si el dueño te creó la cuenta, entrá con tu usuario y contraseña. No hace falta email.</p>
    {err&&<p className="err">{err}</p>}{notice&&<p className="mu">{notice}</p>}
    <div className="row"><button className="pri" onClick={()=>auth(false)}>Ingresar</button><button onClick={()=>auth(true)}>Crear cuenta</button></div>
    <button className="ghost" onClick={forgot}>Olvidé mi contraseña</button>

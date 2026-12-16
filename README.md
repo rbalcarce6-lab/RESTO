@@ -57,11 +57,11 @@ Sistema de pedidos por QR para restaurantes, bares y locales de comida rápida. 
 - Nombre, color de marca, logo, zona horaria, idiomas de la carta, flujo de cocina y activación de cobros online.
 - Alta, edición y baja de platos: precio, stock, categoría, descripción, ingredientes, alérgenos, foto, disponibilidad y traducciones. La lista se agrupa por categoría y tiene buscador y filtros.
 - Alta de mesas.
-- Gestión de personal por email y rol.
+- Gestión de personal: el dueño crea cuentas de empleados con nombre, usuario y contraseña (sin email), les cambia la contraseña o los quita del local. También puede agregar por email a alguien que ya tenga su propia cuenta.
 - Cambio de PIN del dueño.
 
 ### Personal y seguridad
-- Login con Supabase Auth, recuperación de contraseña y selector de local si el usuario tiene varias sucursales.
+- Login con Supabase Auth usando **usuario o email** (las cuentas creadas por el dueño usan un usuario interno), recuperación de contraseña y selector de local si el usuario tiene varias sucursales.
 - Registro público de nuevos restaurantes en `/registro`: crean su cuenta, eligen nombre, identificador, mesas y flujo de cocina, y entran directo a su panel como dueños.
 - Roles: `owner`, `cashier`, `kitchen`, `chef`, `waiter`.
 - Flujos de cocina por local: `simple`, `chef` y `strict`.
@@ -91,6 +91,7 @@ En **SQL Editor**, ejecutá en este orden:
 7. `supabase/migrations/007_kitchen_flow.sql`
 8. `supabase/migrations/008_owner_pin.sql`
 9. `supabase/migrations/009_caja_reportes.sql`
+10. `supabase/migrations/010_staff_accounts.sql`
 
 La migración 002 agrega las columnas y funciones que usa el panel del dueño, los llamados al mozo, las fotos y las métricas. También crea el bucket público `menu-photos` y sus políticas.
 
@@ -104,7 +105,9 @@ La migración 008 agrega el PIN del dueño: tabla `owner_pins` con hash bcrypt, 
 
 La migración 009 agrega la caja y los reportes contables: tablas `cash_sessions` y `cash_movements` (con RLS solo para dueño y cajero), vínculo `payments.cash_session_id`, categoría histórica en `order_items.category`, y RPCs `open_cash_session`, `close_cash_session`, `add_cash_movement`, `void_cash_movement`, `cash_overview`, `cash_sessions_history`, `cash_session_detail` y `sales_report`. También actualiza `join_table`, `open_table`, `create_order`, `request_payment` y `confirm_payment` para respetar la caja abierta y evitar carreras con el cierre. No borra ni resetea datos existentes. La caja queda activada para un local recién cuando abre su primera sesión; antes de eso el local conserva el comportamiento anterior.
 
-> Si vas a crear otra instancia desde cero, ejecutá siempre 001 a 009, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
+La migración 010 agrega las cuentas de empleados creadas por el dueño: tabla `staff_accounts` (sin permisos directos para `anon` ni `authenticated`), las RPCs `create_staff_account` y `set_staff_password` (solo dueño del local), y actualiza `list_staff` y `remove_staff`. Cada cuenta se guarda en Supabase Auth con un email técnico `usuario@staff.irnnova.store` y contraseña con hash bcrypt; la persona inicia sesión escribiendo solo su usuario. Al quitar a alguien se cierran sus sesiones y, si la cuenta fue creada por el local, queda deshabilitada sin borrar el usuario para conservar el historial contable. No borra ni resetea datos existentes.
+
+> Si vas a crear otra instancia desde cero, ejecutá siempre 001 a 010, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
 
 ### 3. Configurar Auth
 En **Authentication > Providers > Email**:
@@ -149,7 +152,7 @@ npm run dev
 6. Escaneá el QR con el celular y probá un pedido.
 7. Mirá la pantalla de **Cocina** y confirmá el cobro desde **Mesas y caja**.
 
-Si un miembro del equipo ya fue agregado con su email, puede crear su cuenta desde `/staff` (botón **Crear cuenta**) e ingresar; no necesita crear un local.
+Para sumar empleados, entrá a **Dueño → Personal** y creá la cuenta con nombre, usuario, contraseña y rol. La persona entra a `/staff` escribiendo ese usuario y contraseña, sin necesitar email ni crear su propio local. Si alguien ya tiene su propia cuenta con email, también se la puede agregar por email desde el mismo panel (esa persona crea su cuenta en `/staff` con el botón **Crear cuenta** y después el dueño la agrega).
 
 También podés cargar platos por SQL:
 
@@ -266,14 +269,16 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 - Caja puede confirmar un pago manual o anular un pendiente; el mozo no puede hacerlo.
 - El PIN del dueño se guarda como hash bcrypt en `owner_pins` (tabla sin permisos para `anon` ni `authenticated`); la verificación y el cambio pasan por RPCs `security definer`. Tras 5 intentos fallidos se bloquea 60 s. El restablecimiento con “Olvidé mi PIN” valida la contraseña de la cuenta contra `auth.users` en el servidor, no solo en el navegador.
 - El registro público (`/registro`) usa `create_local`, que exige usuario autenticado y lo asigna como `owner` del local nuevo; los identificadores son únicos y validados.
+- Las cuentas de empleados creadas por el dueño se validan en el servidor con RPCs `security definer` que exigen rol `owner` en ese local. La contraseña se guarda con bcrypt en `auth.users` (nunca en tablas propias ni en el navegador) y `staff_accounts` no tiene permisos para `anon` ni `authenticated`. Al quitar a una persona se cierran sus sesiones y, si ya no pertenece a ningún local, la cuenta queda deshabilitada.
 
 ---
 
 ## Checklist antes de ofrecerlo a un cliente
 
 ### Funcional
-- [ ] Ejecutar 001 a 008 en un Supabase limpio.
+- [ ] Ejecutar 001 a 010 en un Supabase limpio.
 - [ ] Crear cuenta, confirmar email y recuperar contraseña.
+- [ ] Crear una cuenta de empleado desde Dueño → Personal, entrar en /staff con usuario y contraseña, cambiarle la clave y quitarla (debe dejar de poder entrar).
 - [ ] Probar el registro público en `/registro` y la creación del local.
 - [ ] Configurar el PIN del dueño, verificar que se pida al abrir Dueño, cambiar el PIN y restablecerlo con la contraseña.
 - [ ] Crear local y cargar al menos 10 platos con fotos.
@@ -302,7 +307,7 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 - [ ] Intentar modificar precios desde el cliente.
 - [ ] Intentar subir una foto a la carpeta de otro local.
 - [ ] Intentar ejecutar funciones de personal sin login.
-- [ ] Confirmar que `anon` no puede leer `owner_pins` ni ejecutar las RPCs del PIN.
+- [ ] Confirmar que `anon` no puede leer `owner_pins` ni `staff_accounts` ni ejecutar las RPCs del PIN o de cuentas de personal.
 - [ ] Probar 5 intentos fallidos de PIN y verificar el bloqueo temporal.
 - [ ] Confirmar que `anon` y `authenticated` no pueden ejecutar `attach_checkout` ni `reconcile_mp_payment`.
 - [ ] Probar un webhook con firma inválida (debe responder 401).
