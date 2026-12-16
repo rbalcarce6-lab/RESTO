@@ -3,6 +3,7 @@ import {Link} from 'react-router-dom';
 import {sb} from './supabase.js';
 import Kitchen from './Kitchen.jsx';
 import Tables from './Tables.jsx';
+import Caja from './Caja.jsx';
 import Owner from './Owner.jsx';
 import PinGate from './PinGate.jsx';
 import {photo} from './photo.js';
@@ -24,7 +25,7 @@ const ROLES={owner:'Dueño',cashier:'Caja',kitchen:'Cocina',chef:'Jefe de cocina
 const FLOWS={simple:'Simple',chef:'Con jefe de cocina',strict:'Estricto'};
 const errMsg=e=>AUTH_ERR[e.message]||CREATE_ERR[e.message]||e.message;
 const tabFor=role=>role==='cashier'?'t':'k';
-const tabsFor=role=>role==='owner'?['k','t','o']:role==='cashier'?['t']:(role==='kitchen'||role==='chef')?['k']:['k','t'];
+const tabsFor=role=>role==='owner'?['k','t','c','o']:role==='cashier'?['t','c']:(role==='kitchen'||role==='chef')?['k']:['k','t'];
 
 const AuthShell=({title,subtitle,children})=><div className="auth"><div className="auth-card">
  <span className="overline">Pedidos QR</span>
@@ -130,7 +131,7 @@ export default function Staff(){
   </div>
  </AuthShell>;
 
- const k=['owner','kitchen','chef','waiter'].includes(mem.role),t=['owner','cashier','waiter'].includes(mem.role),o=mem.role==='owner';
+ const k=['owner','kitchen','chef','waiter'].includes(mem.role),t=['owner','cashier','waiter'].includes(mem.role),canCash=mem.role==='owner'||mem.role==='cashier',o=mem.role==='owner';
  const currentName=mem.locals?.name||'Mi local';
  return <div className="app">
   <header className="topbar">
@@ -141,6 +142,7 @@ export default function Staff(){
    <nav className="tabs" aria-label="Secciones">
     {k&&<button className={tab==='k'?'on':''} onClick={()=>{setTab('k');setOwnerOk(false)}}>Cocina</button>}
     {t&&<button className={tab==='t'?'on':''} onClick={()=>{setTab('t');setOwnerOk(false)}}>Mesas y caja</button>}
+    {canCash&&<button className={tab==='c'?'on':''} onClick={()=>{setTab('c');setOwnerOk(false)}}>Caja</button>}
     {o&&<button className={tab==='o'?'on':''} onClick={()=>setTab('o')}>Dueño</button>}
    </nav>
    <div className="top-actions">
@@ -171,7 +173,8 @@ export default function Staff(){
    </div>}
    {err&&<p className="err">{err}</p>}{notice&&<p className="mu">{notice}</p>}
    {tab==='k'&&k&&<Kitchen local={mem.local_id} localName={mem.locals?.name} role={mem.role}/>}
-   {tab==='t'&&t&&<Tables local={mem.local_id} role={mem.role}/>}
+   {tab==='t'&&t&&<Tables local={mem.local_id} role={mem.role} onOpenCaja={()=>setTab('c')}/>}
+   {tab==='c'&&canCash&&<Caja key={mem.local_id} local={mem.local_id} role={mem.role} localName={currentName}/>}
    {tab==='o'&&o&&<PinGate key={mem.local_id} user={user} onUnlockChange={setOwnerOk}><Owner local={mem.local_id} me={user.id}/></PinGate>}
   </main>
  </div>;

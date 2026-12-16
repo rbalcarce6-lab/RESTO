@@ -34,6 +34,21 @@ Sistema de pedidos por QR para restaurantes, bares y locales de comida rápida. 
 - Alertas de “llama al mozo” y “pide la cuenta”.
 - QR por mesa listo para escanear o imprimir.
 - Limpieza automática de sesiones abandonadas (+12 h, sin pedidos activos y sin saldo).
+- Aviso de estado de caja: con la caja cerrada no se pueden abrir mesas ni confirmar cobros en efectivo (los locales que todavía no activaron caja mantienen el comportamiento anterior).
+
+### Caja y reportes (`/staff` → Caja)
+- Visible solo para `owner` y `cashier`; el mozo no accede a la parte contable.
+- Apertura de caja con fondo inicial y nota. Al abrir se abren todas las mesas del salón de una vez.
+- Una sola caja abierta por local; se puede abrir y cerrar varias veces en el día.
+- Mientras la caja está abierta, el QR de cada mesa puede abrir o reabrir la mesa automáticamente para pedir.
+- Gastos, retiros y aportes de efectivo con descripción; se pueden anular mientras la caja esté abierta y quedan registrados como anulados.
+- Efectivo esperado = fondo inicial + ventas en efectivo del turno + aportes − gastos − retiros.
+- Arqueo y cierre: se ingresa el efectivo contado, se calcula la diferencia (sobrante/faltante) y se emite un ticket térmico de 80 mm. El cierre se bloquea si hay mesas con saldo pendiente o pedidos activos; si no, cierra todas las mesas del salón y anula los cobros pendientes.
+- Los cobros en efectivo solo se permiten con una caja abierta (una vez que el local activó la caja).
+- Historial de cierres con detalle de pagos, movimientos y métodos, y reimpresión del ticket.
+- Reportes por rango de fechas (hasta 1 año): vendido, cobrado, ticket promedio, cancelados, saldo en mesas abiertas, ventas por día, por medio de pago, por categoría, por mesa y por hora, cierres del rango y platos vendidos.
+- Exportación CSV de platos vendidos, ventas por día y medios de pago, e impresión térmica del resumen.
+- El ticket de cierre guarda una foto del turno: cambiar el estado de un pago viejo no altera un cierre ya cerrado.
 
 ### Dueño (`/staff` → Dueño)
 - La pestaña Dueño está protegida con un **PIN de 4 a 6 números**: se pide al abrirla, al volver desde otra pestaña y al recargar; se bloquea 60 s después de 5 intentos fallidos. Se crea la primera vez que entrás y se cambia desde **Dueño → Seguridad** (o se restablece con la contraseña de la cuenta desde “Olvidé mi PIN”).
@@ -75,6 +90,7 @@ En **SQL Editor**, ejecutá en este orden:
 6. `supabase/migrations/006_reviews.sql`
 7. `supabase/migrations/007_kitchen_flow.sql`
 8. `supabase/migrations/008_owner_pin.sql`
+9. `supabase/migrations/009_caja_reportes.sql`
 
 La migración 002 agrega las columnas y funciones que usa el panel del dueño, los llamados al mozo, las fotos y las métricas. También crea el bucket público `menu-photos` y sus políticas.
 
@@ -86,7 +102,9 @@ La migración 005 agrega las traducciones del menú (inglés, francés e italian
 
 La migración 008 agrega el PIN del dueño: tabla `owner_pins` con hash bcrypt, bloqueo temporal tras 5 intentos fallidos y RPCs `owner_pin_state`, `create_owner_pin`, `verify_owner_pin`, `change_owner_pin` y `reset_owner_pin` (esta última valida la contraseña de la cuenta en el servidor).
 
-> Si vas a crear otra instancia desde cero, ejecutá siempre 001 a 008, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
+La migración 009 agrega la caja y los reportes contables: tablas `cash_sessions` y `cash_movements` (con RLS solo para dueño y cajero), vínculo `payments.cash_session_id`, categoría histórica en `order_items.category`, y RPCs `open_cash_session`, `close_cash_session`, `add_cash_movement`, `void_cash_movement`, `cash_overview`, `cash_sessions_history`, `cash_session_detail` y `sales_report`. También actualiza `join_table`, `open_table`, `create_order`, `request_payment` y `confirm_payment` para respetar la caja abierta y evitar carreras con el cierre. No borra ni resetea datos existentes. La caja queda activada para un local recién cuando abre su primera sesión; antes de eso el local conserva el comportamiento anterior.
+
+> Si vas a crear otra instancia desde cero, ejecutá siempre 001 a 009, en ese orden. También podés usar `supabase db push` si trabajás con la CLI.
 
 ### 3. Configurar Auth
 En **Authentication > Providers > Email**:
@@ -213,7 +231,7 @@ Si el mismo plato va con combinaciones distintas, el carrito lo muestra en líne
 ## Despliegue
 
 ### Supabase
-- Ejecutá las migraciones 001 a 008.
+- Ejecutá las migraciones 001 a 009.
 - Desplegá `mp-create-checkout` y `mp-webhook`.
 - Configurá `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `SITE_URL` y, si corresponde, `MP_SANDBOX`.
 - El webhook debe quedar sin verificación JWT; `supabase/config.toml` ya lo configura.

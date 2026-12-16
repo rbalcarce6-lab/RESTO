@@ -178,3 +178,158 @@ export function printQr({ svg, url, table, localName, logoUrl = '', brandColor =
   </div>`;
   printHtml(body, QR_CARD_CSS, `QR mesa ${table} · ${name}`, QR_CARD_HEAD);
 }
+
+const TICKET_PL = { mp: 'Mercado Pago', qr: 'QR', card: 'Tarjeta', cash: 'Efectivo' };
+const TICKET_KIND = { expense: 'Gasto', withdrawal: 'Retiro', deposit: 'Aporte' };
+
+const fmtTzDT = (iso, tz) => {
+  const d = new Date(iso || Date.now());
+  if (isNaN(d)) return '';
+  try {
+    return new Intl.DateTimeFormat('es-AR', {
+      timeZone: tz || 'America/Argentina/Buenos_Aires',
+      day: '2-digit', month: '2-digit', year: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).format(d);
+  } catch {
+    return d.toLocaleString('es-AR');
+  }
+};
+
+const ticketMoney = cents => {
+  const n = Number(cents) || 0;
+  const sign = n < 0 ? '-' : '';
+  return `${sign}$ ${(Math.abs(n) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+const signedTicketMoney = cents => {
+  const n = Number(cents) || 0;
+  return n > 0 ? `+${ticketMoney(n)}` : ticketMoney(n);
+};
+const tRow = (label, value, cls = '') =>
+  `<div class="row${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><span>${esc(value)}</span></div>`;
+const moneyRow = (label, cents, cls = '') => tRow(label, ticketMoney(cents), cls);
+
+const TICKET_CSS = `
+.row span:last-child{text-align:right;white-space:nowrap}
+.void{text-decoration:line-through}
+.mov{display:flex;gap:6px;justify-content:space-between;margin:4px 0;font-size:12px}
+.mov>div{min-width:0}
+.mov .amt{white-space:nowrap;font-weight:700}
+.items .it{align-items:flex-start}
+.items .it .it-body{flex:1;min-width:0}
+.items .it .it-amt{white-space:nowrap;font-weight:700}
+.tot{font-size:14px}
+.sec{font-weight:700;margin:4px 0 2px}
+`;
+
+export function printCashClose({ session, localName = '', timeZone = '' }) {
+  const s = session || {};
+  const tz = timeZone || 'America/Argentina/Buenos_Aires';
+  const methods = Array.isArray(s.methods) ? s.methods : [];
+  const movements = Array.isArray(s.movements) ? s.movements : [];
+  const diff = Number(s.difference_cents) || 0;
+  const diffLabel = diff === 0 ? 'Sin diferencia' : diff > 0 ? 'Sobrante' : 'Faltante';
+
+  const movHtml = movements.length
+    ? movements.map(m => {
+        const amount = Number(m.amount_cents) || 0;
+        const sign = m.kind === 'deposit' ? 1 : -1;
+        return `<div class="mov"><div><span class="${m.voided_at ? 'void' : ''}">${esc(TICKET_KIND[m.kind] || m.kind)} · ${esc(m.description || '')}</span>${m.voided_at ? ' <span class="m">(anulado)</span>' : ''}</div><span class="amt">${esc(m.voided_at ? '—' : ticketMoney(sign * amount))}</span></div>`;
+      }).join('')
+    : '<div class="m">Sin movimientos.</div>';
+
+  const body = `<div class="t">
+    <div class="c">
+      <div class="lg b">${esc(localName || 'Caja')}</div>
+      <div class="b">CIERRE DE CAJA</div>
+      <div class="m">${esc(fmtTzDT(s.closed_at, tz))}</div>
+      <div class="m">Caja #${esc(String(s.id || '').slice(0, 8).toUpperCase())}</div>
+    </div>
+    <div class="hr"></div>
+    ${moneyRow('Fondo inicial', s.opening_cents)}
+    ${moneyRow('Ventas en efectivo', s.cash_sales_cents)}
+    ${moneyRow('Aportes', s.deposits_cents)}
+    ${moneyRow('Gastos', -(Number(s.expenses_cents) || 0))}
+    ${moneyRow('Retiros', -(Number(s.withdrawals_cents) || 0))}
+    <div class="hr"></div>
+    ${moneyRow('Efectivo esperado', s.expected_cents, 'b tot')}
+    ${moneyRow('Efectivo contado', s.counted_cents, 'b tot')}
+    ${tRow(diffLabel, signedTicketMoney(diff), 'b tot')}
+    <div class="hr"></div>
+    <div class="sec">COBROS POR MEDIO DE PAGO</div>
+    ${methods.length
+      ? methods.map(m => tRow(`${TICKET_PL[m.method] || m.method} (${m.count})`, ticketMoney(m.total_cents))).join('')
+      : '<div class="m">Sin cobros en el turno.</div>'}
+    <div class="hr"></div>
+    <div class="sec">MOVIMIENTOS</div>
+    ${movHtml}
+    ${s.note ? `<div class="hr"></div><div class="m b">NOTA DE APERTURA</div><div class="m">${esc(s.note)}</div>` : ''}
+    ${s.closing_note ? `<div class="m b" style="margin-top:4px">NOTA DE CIERRE</div><div class="m">${esc(s.closing_note)}</div>` : ''}
+    <div class="hr"></div>
+    <div class="row m"><span>Apertura</span><span>${esc(fmtTzDT(s.opened_at, tz))}</span></div>
+    <div class="row m"><span>Cierre</span><span>${esc(fmtTzDT(s.closed_at, tz))}</span></div>
+    <div class="row m"><span>Mesas cerradas</span><span>${esc(s.tables_closed ?? '—')}</span></div>
+    <div class="hr"></div>
+    <div class="c m">${esc(localName || '')} · Ticket de cierre de caja</div>
+  </div>`;
+
+  printHtml(body, TICKET_CSS, `Cierre de caja · ${localName || ''}`);
+}
+
+export function printSalesReport({ report, localName = '', timeZone = '', from = '', to = '' }) {
+  const r = report || {};
+  const tz = timeZone || r.timezone || 'America/Argentina/Buenos_Aires';
+  const fmtD = s => {
+    if (!s) return '';
+    const p = String(s).split('-');
+    return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(s);
+  };
+  const f = from || r.from;
+  const t = to || r.to;
+  const methods = r.by_method || [];
+  const cats = r.by_category || [];
+  const items = r.items || [];
+  const days = r.by_day || [];
+
+  const body = `<div class="t">
+    <div class="c">
+      <div class="lg b">${esc(localName || 'Reporte')}</div>
+      <div class="b">REPORTE DE VENTAS</div>
+      <div class="m">${esc(fmtD(f))} al ${esc(fmtD(t))}</div>
+    </div>
+    <div class="hr"></div>
+    ${tRow('Pedidos', String(r.orders_count || 0))}
+    ${tRow('Platos vendidos', String(r.items_count || 0))}
+    ${moneyRow('Vendido (sin cancelados)', r.sold_cents, 'b')}
+    ${moneyRow('Cobrado', r.collected_cents)}
+    ${moneyRow('Ticket promedio', r.avg_ticket_cents)}
+    ${tRow('Pedidos cancelados', `${r.cancelled_orders || 0} · ${ticketMoney(r.cancelled_cents)}`)}
+    ${moneyRow('Saldo en mesas abiertas', r.open_debt_cents)}
+    ${tRow('Mesas abiertas con saldo', String(r.open_tables || 0))}
+    <div class="hr"></div>
+    <div class="sec">MEDIOS DE PAGO</div>
+    ${methods.length
+      ? methods.map(m => tRow(`${TICKET_PL[m.method] || m.method} (${m.count})`, ticketMoney(m.total_cents))).join('')
+      : '<div class="m">Sin cobros.</div>'}
+    <div class="hr"></div>
+    <div class="sec">VENTAS POR CATEGORÍA</div>
+    ${cats.length
+      ? cats.map(c => tRow(`${c.category} (${c.qty})`, ticketMoney(c.total_cents))).join('')
+      : '<div class="m">Sin ventas.</div>'}
+    ${days.length > 1
+      ? `<div class="hr"></div><div class="sec">VENTAS POR DÍA</div>${days.map(d => tRow(`${fmtD(d.date)} · ${d.orders} ped.`, ticketMoney(d.sold_cents))).join('')}`
+      : ''}
+    <div class="hr"></div>
+    <div class="sec">PLATOS VENDIDOS</div>
+    <div class="items">${items.length
+      ? items.map(i => `<div class="it"><span class="q">${esc(i.qty)}×</span><div class="it-body"><span>${esc(i.name)}</span><div class="m">${esc(i.category || 'Sin categoría')} · ${esc(i.orders)} ped.</div></div><span class="it-amt">${esc(ticketMoney(i.total_cents))}</span></div>`).join('')
+      : '<div class="m">Sin ventas.</div>'}</div>
+    ${Array.isArray(r.cash_sessions) && r.cash_sessions.length
+      ? `<div class="hr"></div><div class="sec">CIERRES DE CAJA</div>${r.cash_sessions.map(c => tRow(fmtTzDT(c.closed_at, tz), signedTicketMoney(c.difference_cents))).join('')}<div class="row m"><span>Diferencia acumulada</span><span>${esc(signedTicketMoney(r.cash_difference_cents))}</span></div>`
+      : ''}
+    <div class="hr"></div>
+    <div class="c m">Generado ${esc(fmtTzDT(new Date().toISOString(), tz))}</div>
+  </div>`;
+
+  printHtml(body, TICKET_CSS, `Reporte de ventas · ${localName || ''}`);
+}

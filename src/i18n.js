@@ -44,6 +44,7 @@ export const T={
   outOfStock:"Se agotó: {name}",genericError:"No se pudo completar. Reintentá.",
   errors:{
    mesa_cerrada:"La mesa todavía no está abierta. Pedile al mozo que la habilite.",
+   caja_cerrada:"La caja está cerrada en este momento. Pedile al personal que la abra para volver a pedir.",
    mesa_inexistente:"No encontramos esta mesa.",
    limite_pedidos:"Llegaste al límite de pedidos de esta mesa.",
    nada_para_pagar:"No hay nada para pagar.",
@@ -95,6 +96,7 @@ export const T={
   outOfStock:"Out of stock: {name}",genericError:"Something went wrong. Please try again.",
   errors:{
    mesa_cerrada:"This table isn't open yet. Please ask your waiter to open it.",
+   caja_cerrada:"The till is closed right now. Please ask the staff to open it so you can order again.",
    mesa_inexistente:"We couldn't find this table.",
    limite_pedidos:"You've reached the order limit for this table.",
    nada_para_pagar:"There's nothing to pay.",
@@ -146,6 +148,7 @@ export const T={
   outOfStock:"Épuisé : {name}",genericError:"Une erreur est survenue. Veuillez réessayer.",
   errors:{
    mesa_cerrada:"Cette table n'est pas encore ouverte. Demandez au serveur de l'ouvrir.",
+   caja_cerrada:"La caisse est fermée pour le moment. Demandez au personnel de l'ouvrir pour commander à nouveau.",
    mesa_inexistente:"Nous n'avons pas trouvé cette table.",
    limite_pedidos:"Vous avez atteint la limite de commandes pour cette table.",
    nada_para_pagar:"Il n'y a rien à payer.",
@@ -197,6 +200,7 @@ export const T={
   outOfStock:"Esaurito: {name}",genericError:"Qualcosa è andato storto. Riprova.",
   errors:{
    mesa_cerrada:"Questo tavolo non è ancora aperto. Chiedi al cameriere di aprirlo.",
+   caja_cerrada:"La cassa è chiusa in questo momento. Chiedi al personale di aprirla per ordinare di nuovo.",
    mesa_inexistente:"Non abbiamo trovato questo tavolo.",
    limite_pedidos:"Hai raggiunto il limite di ordini per questo tavolo.",
    nada_para_pagar:"Non c'è nulla da pagare.",

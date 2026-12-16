@@ -14,34 +14,48 @@ const ERR={
  pago_no_pendiente:'Ese pago ya fue confirmado o anulado.',
  pago_inexistente:'Ese pago ya no existe.',
  mesa_inexistente:'La mesa no existe.',
- estado_invalido:'Ese pedido ya cambió de estado. Actualizá la pantalla.'
+ estado_invalido:'Ese pedido ya cambió de estado. Actualizá la pantalla.',
+ caja_cerrada:'La caja está cerrada. Abrila desde la pestaña Caja para habilitar mesas y cobros en efectivo.',
+ caja_ya_abierta:'Ya hay una caja abierta en este local.',
+ caja_no_abierta:'La caja ya está cerrada.',
+ caja_inexistente:'La caja no existe o fue eliminada.',
+ monto_invalido:'El monto no es válido.',
+ tipo_invalido:'El tipo de movimiento no es válido.',
+ descripcion_invalida:'Escribí una descripción de al menos 2 caracteres.',
+ rango_invalido:'El rango de fechas no es válido (máximo 1 año).'
 };
 const msg=e=>ERR[e.message]||e.message;
+const hhmm=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})};
 
-export default function Tables({local,role}){
+export default function Tables({local,role,onOpenCaja}){
  const cf=useConfirm();
- const [tbs,setTbs]=useState([]),[ses,setSes]=useState([]),[loc,setLoc]=useState(null),[qr,setQr]=useState(null),[err,setErr]=useState('');
+ const canCash=role==='owner'||role==='cashier';
+ const [tbs,setTbs]=useState([]),[ses,setSes]=useState([]),[loc,setLoc]=useState(null),[qr,setQr]=useState(null),[err,setErr]=useState(''),[cash,setCash]=useState(null);
  const load=useCallback(async()=>{
-  const [a,b,c]=await Promise.all([
+  const [a,b,c,d]=await Promise.all([
    sb.from('tables').select('id,number').eq('local_id',local).order('number'),
    sb.from('table_sessions').select('id,table_id,call_at,bill_at,orders(id,status,total_cents,order_items(name,qty)),payments(*)').eq('local_id',local).eq('status','open'),
-   sb.from('locals').select('slug,name,brand_color,logo_path').eq('id',local).single()]);
-  const error=a.error||b.error||c.error;
+   sb.from('locals').select('slug,name,brand_color,logo_path').eq('id',local).single(),
+   canCash?sb.rpc('cash_overview',{p_local:local}):Promise.resolve({data:null,error:null})]);
+  const error=a.error||b.error||c.error||d.error;
   if(error)return setErr(msg(error));
-  setTbs(a.data||[]);setSes(b.data||[]);setLoc(c.data)},[local]);
+  setTbs(a.data||[]);setSes(b.data||[]);setLoc(c.data);setCash(d.data||null)},[local,canCash]);
  useEffect(()=>{
   load();
   const expire=async()=>{const {error}=await sb.rpc('expire_stale_sessions',{p_local:local});if(error)setErr(msg(error));load()};
   expire();const ex=setInterval(expire,600000);const ch=sb.channel('t-'+local);
-  ['orders','payments','table_sessions'].forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t,filter:`local_id=eq.${local}`},load));
+  const tables=['orders','payments','table_sessions'];
+  if(canCash)tables.push('cash_sessions','cash_movements');
+  tables.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t,filter:`local_id=eq.${local}`},load));
   ch.subscribe();const p=setInterval(load,30000);
-  return()=>{sb.removeChannel(ch);clearInterval(p);clearInterval(ex)}},[local,load]);
+  return()=>{sb.removeChannel(ch);clearInterval(p);clearInterval(ex)}},[local,load,canCash]);
  const call=async(fn,args)=>{const {error}=await sb.rpc(fn,args);setErr(error?msg(error):'');load()};
  const closeTable=async s=>{
   const t=tbs.find(x=>x.id===s.table_id);
   const ok=await cf.ask({eyebrow:'Mesas y caja',title:t?`¿Cerrar la mesa ${t.number}?`:'¿Cerrar la mesa?',message:'Se cierra la sesión de la mesa. Asegurate de que la cuenta esté saldada.',confirmLabel:'Cerrar mesa',tone:'accent'});
   if(ok)call('close_session',{p_session:s.id})};
  const attention=ses.filter(x=>x.call_at||x.bill_at);
+ const cashBlocked=canCash&&!!cash&&cash.uses_cash&&!cash.open;
  return <div className="tables-page">
   <div className="page-head">
    <div>
@@ -52,6 +66,14 @@ export default function Tables({local,role}){
    <div className="page-tools"><button onClick={load}>Actualizar</button></div>
   </div>
   {err&&<p className="err">{err}</p>}
+  {canCash&&cash&&<div className={`cash-banner ${cash.open?'open':'closed'}`}>
+   <div>
+    {cash.open
+     ?<><b>Caja abierta</b><span> · desde {hhmm(cash.open.opened_at)} · Efectivo esperado: <b>{money(cash.open.expected_cents)}</b></span></>
+     :<><b>Caja cerrada</b><span> · {cash.uses_cash?'Abrí la caja para habilitar las mesas y los cobros en efectivo.':'La caja todavía no está activada. Abrila para controlar el turno, las mesas y los cobros.'}</span></>}
+   </div>
+   {onOpenCaja&&<button onClick={onOpenCaja}>{cash.open?'Ver caja':'Ir a caja'}</button>}
+  </div>}
   {attention.length>0&&<div className="warn">🔔 Mesas que piden atención: {attention.map(x=>tbs.find(t=>t.id===x.table_id)?.number).join(', ')}</div>}
   <div className="tables-grid">
    {tbs.map(t=>{
@@ -104,13 +126,17 @@ export default function Tables({local,role}){
        <span className="pending-actions">
         {p.method==='mp'
          ? canCash?<button className="ok" onClick={()=>call('confirm_payment',{p_payment:p.id,p_ref:null})}>Confirmar manual</button>:<span className="mu">Esperando MP…</span>
-         : canCash?<button className="ok" onClick={()=>call('confirm_payment',{p_payment:p.id,p_ref:null})}>Confirmar</button>:<span className="mu">Pedile a caja</span>}
+         : canCash
+          ? (p.method==='cash'&&cashBlocked
+             ?<span className="mu">Caja cerrada</span>
+             :<button className="ok" onClick={()=>call('confirm_payment',{p_payment:p.id,p_ref:null})}>Confirmar</button>)
+          :<span className="mu">Pedile a caja</span>}
         {canCash&&<button className="danger" onClick={()=>call('void_payment',{p_payment:p.id})}>Anular</button>}
        </span>
       </div>)}
      </div>}
      <div className="table-actions">
-      {!s&&<button className="pri" onClick={()=>call('open_table',{p_table:t.id})}>Abrir mesa</button>}
+      {!s&&<button className="pri" disabled={cashBlocked} title={cashBlocked?'Abrí la caja primero':undefined} onClick={()=>call('open_table',{p_table:t.id})}>Abrir mesa</button>}
       {s&&<button onClick={()=>closeTable(s)}>Cerrar mesa</button>}
       <button className="ghost" onClick={()=>setQr(t.id)}>QR</button>
      </div>
