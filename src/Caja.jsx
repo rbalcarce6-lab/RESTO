@@ -2,6 +2,7 @@ import {useEffect,useState,useCallback} from 'react';
 import {sb} from './supabase.js';
 import {useConfirm,Confirm} from './Confirm.jsx';
 import {printCashClose,printSalesReport} from './print.js';
+import {CustomSelect,DatePicker} from './Pickers.jsx';
 
 const money=c=>{const n=Number(c||0);const sign=n<0?'-':'';return `${sign}$ ${(Math.abs(n)/100).toLocaleString('es-AR',{minimumFractionDigits:0,maximumFractionDigits:2})}`};
 const signedMoney=c=>{const n=Number(c||0);return n>0?`+${money(n)}`:money(n)};
@@ -326,13 +327,13 @@ export default function Caja({local,role,localName}){
      <div><h3 style={{margin:0}}>Movimientos</h3><span className="mu">Gastos, retiros y aportes de efectivo</span></div>
     </div>
     <div className="cash-mov-form">
-     <label className="field"><span>Tipo</span>
-      <select value={movF.kind} onChange={e=>setMovF({...movF,kind:e.target.value})}>
-       <option value="expense">Gasto</option>
-       <option value="withdrawal">Retiro</option>
-       <option value="deposit">Aporte</option>
-      </select>
-     </label>
+     <div className="field"><span>Tipo</span>
+      <CustomSelect value={movF.kind} onChange={v=>setMovF(f=>({...f,kind:v}))} ariaLabel="Tipo de movimiento" options={[
+       {value:'expense',label:'Gasto'},
+       {value:'withdrawal',label:'Retiro'},
+       {value:'deposit',label:'Aporte'}
+      ]}/>
+     </div>
      <label className="field"><span>Monto (ARS)</span>
       <input inputMode="decimal" placeholder="0" value={movF.amount} onChange={e=>setMovF({...movF,amount:e.target.value})}/>
      </label>
@@ -389,8 +390,8 @@ export default function Caja({local,role,localName}){
       <button type="button" className="ghost" onClick={()=>setPreset('month')}>Este mes</button>
      </div>
      <div className="cash-range">
-      <label className="field"><span>Desde</span><input type="date" value={range.from} onChange={e=>setRange({...range,from:e.target.value})}/></label>
-      <label className="field"><span>Hasta</span><input type="date" value={range.to} onChange={e=>setRange({...range,to:e.target.value})}/></label>
+      <div className="field"><span>Desde</span><DatePicker value={range.from} onChange={v=>setRange(r=>({...r,from:v}))} today={tzToday(tz)} ariaLabel="Fecha desde" /></div>
+      <div className="field"><span>Hasta</span><DatePicker value={range.to} onChange={v=>setRange(r=>({...r,to:v}))} today={tzToday(tz)} ariaLabel="Fecha hasta" align="end" /></div>
       <button className="pri" disabled={repBusy} onClick={()=>runReport(range)}>{repBusy?'Generando…':'Generar reporte'}</button>
      </div>
     </div>
